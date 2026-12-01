@@ -63,6 +63,14 @@ function* walk(dir) {
 // non-address secret pattern still checks every byte.
 const PUBLIC_ATTRIBUTION_LINES = [
   {
+    path: '.github/scripts/identity_check.py',
+    lineSha256:
+      'cbfae97518a9f26fc0ed77050c29519121039f920bec5c4c70092471ffacec34',
+    addressSha256:
+      '5f03883e1219e57df95da0cb3add100fc59bbe0c6ef568d354ea39f1bdb26d8d',
+    count: 1
+  },
+  {
     path: 'docs/credit-protection.md',
     lineSha256:
       'aa2df2151a23262c545059f4ecc79bac8a9af8651a7fa76df047dc54f5e82a13',
