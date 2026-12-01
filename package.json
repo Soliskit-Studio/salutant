@@ -10,10 +10,10 @@
   },
   "scripts": {
     "test": "node --test --experimental-test-coverage --test-coverage-include='src/*.js' --test-coverage-include-all --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 tests/*.test.js",
-    "lint": "eslint .",
+    "lint": "node tests/measurement/ensure-tools.mjs && eslint .",
     "format:check": "prettier --check .",
-    "typecheck": "tsc -p tsconfig.json",
-    "typecheck:all": "node scripts/check-types.js"
+    "typecheck": "node tests/measurement/ensure-tools.mjs && tsc -p tsconfig.json",
+    "typecheck:all": "node tests/measurement/ensure-tools.mjs && node scripts/check-types.js"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
