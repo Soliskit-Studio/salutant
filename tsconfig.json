@@ -23,6 +23,7 @@
   "include": [
     "src/**/*.js",
     "scripts/**/*.js",
+    "scripts/verify-mutation-report.mjs",
     "tests/measurement/v8merge.mjs",
     "tests/measurement/validate.mjs",
     "tests/measurement/checks.mjs",

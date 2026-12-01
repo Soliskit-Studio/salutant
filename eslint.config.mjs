@@ -17,6 +17,7 @@ export default defineConfig(
     files: [
       'src/**/*.js',
       'scripts/**/*.js',
+      'scripts/verify-mutation-report.mjs',
       'tests/measurement/v8merge.mjs',
       'tests/measurement/validate.mjs',
       'tests/measurement/checks.mjs',
@@ -59,6 +60,7 @@ export default defineConfig(
       files: [
         'src/**/*.js',
         'scripts/**/*.js',
+        'scripts/verify-mutation-report.mjs',
         'tests/measurement/v8merge.mjs',
         'tests/measurement/validate.mjs',
         'tests/measurement/checks.mjs',
@@ -105,6 +107,7 @@ export default defineConfig(
     // JS files no tsconfig covers get untyped rules only.
     files: ['tests/**/*.js', 'tests/**/*.mjs', '*.mjs'],
     ignores: [
+      'scripts/verify-mutation-report.mjs',
       'tests/measurement/v8merge.mjs',
       'tests/measurement/validate.mjs',
       'tests/measurement/checks.mjs',
