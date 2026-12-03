@@ -14,86 +14,86 @@
 // navigation and every capture is logged; the runner fails the measurement
 // when a navigation has no capture before it, so missing data fails the run
 // instead of printing a valid-looking number.
-import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { chromium } from 'playwright';
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { chromium } from 'playwright'
 
 if (process.env.SALUTANT_MEASURE === '1') {
-  const dir = process.env.SALUTANT_MEASURE_DIR;
-  if (!dir) throw new Error('SALUTANT_MEASURE=1 requires SALUTANT_MEASURE_DIR');
-  const captureDir = join(dir, 'browser');
-  mkdirSync(captureDir, { recursive: true });
-  const indexFile = join(captureDir, 'captures.index');
-  const POLL_MS = 250;
-  let seq = 0;
+  const dir = process.env.SALUTANT_MEASURE_DIR
+  if (!dir) throw new Error('SALUTANT_MEASURE=1 requires SALUTANT_MEASURE_DIR')
+  const captureDir = join(dir, 'browser')
+  mkdirSync(captureDir, { recursive: true })
+  const indexFile = join(captureDir, 'captures.index')
+  const POLL_MS = 250
+  let seq = 0
 
   /**
    * @param {import('playwright').Page} page
    * @param {import('playwright').BrowserContext} context
    */
   async function instrument(page, context) {
-    const session = await context.newCDPSession(page);
-    await session.send('Page.enable');
-    await session.send('Debugger.enable');
-    await session.send('Profiler.enable');
+    const session = await context.newCDPSession(page)
+    await session.send('Page.enable')
+    await session.send('Debugger.enable')
+    await session.send('Profiler.enable')
     await session.send('Profiler.startPreciseCoverage', {
       callCount: true,
       detailed: true
-    });
+    })
 
-    const sources = new Map();
+    const sources = new Map()
     session.on(
       'Debugger.scriptParsed',
       (/** @type {{ scriptId: string, url?: string }} */ event) => {
-        if (event.url) sources.set(event.scriptId, event.url);
+        if (event.url) sources.set(event.scriptId, event.url)
       }
-    );
+    )
     /** @type {{ at: number, url: string }[]} */
-    const navLog = [];
+    const navLog = []
     page.on('framenavigated', (frame) => {
       if (frame === page.mainFrame())
-        navLog.push({ at: Date.now(), url: page.url() });
-    });
+        navLog.push({ at: Date.now(), url: page.url() })
+    })
 
     /** @param {string} scriptId */
     async function sourceFor(scriptId) {
       try {
-        const r = await session.send('Debugger.getScriptSource', { scriptId });
-        return r.scriptSource;
+        const r = await session.send('Debugger.getScriptSource', { scriptId })
+        return r.scriptSource
       } catch {
-        return undefined;
+        return undefined
       }
     }
 
     /** @param {string} why */
     async function take(why) {
-      const at = Date.now();
-      seq += 1;
-      const name = `${String(process.pid)}-${String(seq)}.json`;
-      let result;
+      const at = Date.now()
+      seq += 1
+      const name = `${String(process.pid)}-${String(seq)}.json`
+      let result
       try {
-        ({ result } = await session.send('Profiler.takePreciseCoverage'));
+        ;({ result } = await session.send('Profiler.takePreciseCoverage'))
       } catch (error) {
         // A poll or close-flush can race a target that is already gone; that
         // is not missing data. Anything else is a failed capture and fails
         // the run. A crashed test process fails the suite itself, so a
         // capture indexed only after success can never look valid.
-        if (/closed/i.test(String(error))) return;
+        if (/closed/i.test(String(error))) return
         writeFileSync(
           join(captureDir, `${name}.failed`),
           `takePreciseCoverage threw during ${why}: ${String(error)}\n`
-        );
-        return;
+        )
+        return
       }
-      appendFileSync(indexFile, `${name}\t${why}\n`);
-      const entries = [];
+      appendFileSync(indexFile, `${name}\t${why}\n`)
+      const entries = []
       for (const entry of result) {
-        if (!entry.url) continue;
+        if (!entry.url) continue
         entries.push({
           url: entry.url,
           source: await sourceFor(entry.scriptId),
           functions: entry.functions
-        });
+        })
       }
       writeFileSync(
         join(captureDir, name),
@@ -104,148 +104,148 @@ if (process.env.SALUTANT_MEASURE === '1') {
           navigations: navLog.slice(),
           entries
         })
-      );
+      )
     }
 
     const poll = setInterval(() => {
-      if (!page.isClosed()) take('poll').catch(() => {});
-    }, POLL_MS);
-    poll.unref();
+      if (!page.isClosed()) take('poll').catch(() => {})
+    }, POLL_MS)
+    poll.unref()
 
-    const originalGoto = page.goto.bind(page);
+    const originalGoto = page.goto.bind(page)
     /** @type {typeof page.goto} */
     page.goto = async (...args) => {
-      await take('before:goto');
-      return originalGoto(...args);
-    };
-    const originalReload = page.reload.bind(page);
+      await take('before:goto')
+      return originalGoto(...args)
+    }
+    const originalReload = page.reload.bind(page)
     /** @type {typeof page.reload} */
     page.reload = async (...args) => {
-      await take('before:reload');
-      return originalReload(...args);
-    };
-    const originalGoBack = page.goBack.bind(page);
+      await take('before:reload')
+      return originalReload(...args)
+    }
+    const originalGoBack = page.goBack.bind(page)
     /** @type {typeof page.goBack} */
     page.goBack = async (...args) => {
-      await take('before:goBack');
-      return originalGoBack(...args);
-    };
-    const originalGoForward = page.goForward.bind(page);
+      await take('before:goBack')
+      return originalGoBack(...args)
+    }
+    const originalGoForward = page.goForward.bind(page)
     /** @type {typeof page.goForward} */
     page.goForward = async (...args) => {
-      await take('before:goForward');
-      return originalGoForward(...args);
-    };
-    const originalClick = page.click.bind(page);
+      await take('before:goForward')
+      return originalGoForward(...args)
+    }
+    const originalClick = page.click.bind(page)
     /** @type {typeof page.click} */
     page.click = async (...args) => {
-      await take('before:click');
-      return originalClick(...args);
-    };
-    const originalDblclick = page.dblclick.bind(page);
+      await take('before:click')
+      return originalClick(...args)
+    }
+    const originalDblclick = page.dblclick.bind(page)
     /** @type {typeof page.dblclick} */
     page.dblclick = async (...args) => {
-      await take('before:dblclick');
-      return originalDblclick(...args);
-    };
-    const originalTap = page.tap.bind(page);
+      await take('before:dblclick')
+      return originalDblclick(...args)
+    }
+    const originalTap = page.tap.bind(page)
     /** @type {typeof page.tap} */
     page.tap = async (...args) => {
-      await take('before:tap');
-      return originalTap(...args);
-    };
-    const originalPress = page.press.bind(page);
+      await take('before:tap')
+      return originalTap(...args)
+    }
+    const originalPress = page.press.bind(page)
     /** @type {typeof page.press} */
     page.press = async (...args) => {
-      await take('before:press');
-      return originalPress(...args);
-    };
+      await take('before:press')
+      return originalPress(...args)
+    }
 
-    const originalClose = page.close.bind(page);
+    const originalClose = page.close.bind(page)
     /** @type {typeof page.close} */
     page.close = async (...args) => {
-      clearInterval(poll);
+      clearInterval(poll)
       // A page from browser.newPage owns its context: its close closes the
       // context, which loops back here. Guard so the flush happens once.
       if (!closing.has(page)) {
-        closing.add(page);
-        await take('page.close');
+        closing.add(page)
+        await take('page.close')
       }
-      return originalClose(...args);
-    };
+      return originalClose(...args)
+    }
     page.once('close', () => {
-      clearInterval(poll);
-    });
-    return { take };
+      clearInterval(poll)
+    })
+    return { take }
   }
 
-  const instrumented = new WeakSet();
-  const closing = new WeakSet();
+  const instrumented = new WeakSet()
+  const closing = new WeakSet()
   /** @type {WeakMap<import('playwright').Page, Awaited<ReturnType<typeof instrument>>>} */
-  const takesByPage = new WeakMap();
+  const takesByPage = new WeakMap()
 
   /** @param {import('playwright').BrowserContext} context */
   function watchContext(context) {
-    const originalNewPage = context.newPage.bind(context);
+    const originalNewPage = context.newPage.bind(context)
     /** @type {typeof context.newPage} */
     context.newPage = async (...args) => {
-      const page = await originalNewPage(...args);
+      const page = await originalNewPage(...args)
       if (!instrumented.has(page)) {
-        instrumented.add(page);
-        takesByPage.set(page, await instrument(page, context));
+        instrumented.add(page)
+        takesByPage.set(page, await instrument(page, context))
       }
-      return page;
-    };
-    const originalClose = context.close.bind(context);
+      return page
+    }
+    const originalClose = context.close.bind(context)
     /** @type {typeof context.close} */
     context.close = async (...args) => {
       // Flush coverage directly; never call page.close here, because a page
       // that owns its context would loop back into this close.
       for (const page of context.pages()) {
-        const handle = takesByPage.get(page);
+        const handle = takesByPage.get(page)
         if (handle && !closing.has(page) && !page.isClosed()) {
-          closing.add(page);
+          closing.add(page)
           try {
-            await handle.take('context.close');
+            await handle.take('context.close')
           } catch {
             // The page can vanish mid-shutdown; closing continues.
           }
         }
       }
-      return originalClose(...args);
-    };
+      return originalClose(...args)
+    }
   }
 
-  const originalLaunch = chromium.launch.bind(chromium);
+  const originalLaunch = chromium.launch.bind(chromium)
   /** @type {typeof chromium.launch} */
   chromium.launch = async (...args) => {
-    const browser = await originalLaunch(...args);
+    const browser = await originalLaunch(...args)
     // Covers context.newPage, and contexts the browser creates implicitly.
-    browser.on('context', watchContext);
-    for (const context of browser.contexts()) watchContext(context);
-    const originalBrowserNewPage = browser.newPage.bind(browser);
+    browser.on('context', watchContext)
+    for (const context of browser.contexts()) watchContext(context)
+    const originalBrowserNewPage = browser.newPage.bind(browser)
     /** @type {typeof browser.newPage} */
     browser.newPage = async (...pageArgs) => {
-      const page = await originalBrowserNewPage(...pageArgs);
+      const page = await originalBrowserNewPage(...pageArgs)
       if (!instrumented.has(page)) {
-        instrumented.add(page);
-        watchContext(page.context());
-        takesByPage.set(page, await instrument(page, page.context()));
+        instrumented.add(page)
+        watchContext(page.context())
+        takesByPage.set(page, await instrument(page, page.context()))
       }
-      return page;
-    };
-    const originalClose = browser.close.bind(browser);
+      return page
+    }
+    const originalClose = browser.close.bind(browser)
     /** @type {typeof browser.close} */
     browser.close = async (...closeArgs) => {
       for (const context of browser.contexts()) {
         try {
-          await context.close();
+          await context.close()
         } catch {
           // An already-closed context is fine when tearing down.
         }
       }
-      return originalClose(...closeArgs);
-    };
-    return browser;
-  };
+      return originalClose(...closeArgs)
+    }
+    return browser
+  }
 }

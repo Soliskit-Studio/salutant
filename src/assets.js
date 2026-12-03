@@ -34,7 +34,7 @@ export const PAGE_HTML = `<!doctype html>
 <script src="/app.js"></script>
 </body>
 </html>
-`;
+`
 
 // Stage 1 posts the address to the service, which mails a code and sets
 // a host-only SameSite=Strict cookie binding the challenge to this
@@ -163,7 +163,7 @@ export const PAGE_JS = `(() => {
     }
   });
 })();
-`;
+`
 
 export const PAGE_CSS = `body { font-family: -apple-system, system-ui, sans-serif; margin: 0; }
 main { max-width: 22rem; margin: 4rem auto; padding: 0 1rem; }
@@ -172,4 +172,4 @@ input { font-size: 1.25rem; width: 100%; box-sizing: border-box; }
 #code { letter-spacing: 0.5rem; }
 button { margin-top: 1rem; font-size: 1rem; padding: 0.5rem 1rem; }
 #message { min-height: 1.5rem; }
-`;
+`

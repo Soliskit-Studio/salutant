@@ -4,12 +4,12 @@
 // Tetris uses and prints exact covered/total counts per pipeline. Raw reports
 // are kept unfiltered under the run directory. Nothing here runs outside
 // measurement, and the existing checks behave exactly as today.
-import { execFileSync, spawn } from 'node:child_process';
-import http from 'node:http';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { execFileSync, spawn } from 'node:child_process'
+import http from 'node:http'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import {
   browserFiles,
   root,
@@ -18,30 +18,30 @@ import {
   pageScriptSource,
   pageScriptLineShift,
   shiftCoverageLines
-} from './filelists.mjs';
-import { isRecord } from '../helpers.js';
-import { mergeV8Entries, uncovered } from './v8merge.mjs';
-import { toFileCoverage, summarize } from './convert.mjs';
+} from './filelists.mjs'
+import { isRecord } from '../helpers.js'
+import { mergeV8Entries, uncovered } from './v8merge.mjs'
+import { toFileCoverage, summarize } from './convert.mjs'
 import {
   MeasurementFailure,
   checkNavigationCoverage,
   field,
   validateBrowserDir,
   validateServerDir
-} from './validate.mjs';
-import { checkPages, checkServedScripts } from './checks.mjs';
+} from './validate.mjs'
+import { checkPages, checkServedScripts } from './checks.mjs'
 
-const here = fileURLToPath(new URL('.', import.meta.url));
-const args = process.argv.slice(2);
+const here = fileURLToPath(new URL('.', import.meta.url))
+const args = process.argv.slice(2)
 const outDir = args.includes('--out')
   ? args[args.indexOf('--out') + 1]
-  : mkdtempSync(join(tmpdir(), 'salutant-measure-'));
-const TIMEOUT_MS = 10 * 60 * 1000;
-const COMMAND = 'node --test tests/*.test.js';
+  : mkdtempSync(join(tmpdir(), 'salutant-measure-'))
+const TIMEOUT_MS = 10 * 60 * 1000
+const COMMAND = 'node --test tests/*.test.js'
 
 /** @param {string[]} gitArgs */
 function git(...gitArgs) {
-  return execFileSync('git', gitArgs, { cwd: root, encoding: 'utf8' }).trim();
+  return execFileSync('git', gitArgs, { cwd: root, encoding: 'utf8' }).trim()
 }
 
 /**
@@ -52,13 +52,13 @@ function toolVersion(name) {
   /** @type {unknown} */
   const pkg = JSON.parse(
     readFileSync(join(root, 'node_modules', name, 'package.json'), 'utf8')
-  );
+  )
   if (!isRecord(pkg) || typeof pkg.version !== 'string') {
     throw new MeasurementFailure(
       `measurement tool ${name} has no readable version`
-    );
+    )
   }
-  return pkg.version;
+  return pkg.version
 }
 
 // The pins the report's numbers are only meaningful against, mirroring the
@@ -66,28 +66,26 @@ function toolVersion(name) {
 // fails the run instead of producing numbers from a different toolchain.
 function checkToolVersions() {
   /** @type {unknown} */
-  const manifest = JSON.parse(readFileSync(join(here, 'tools.json'), 'utf8'));
+  const manifest = JSON.parse(readFileSync(join(here, 'tools.json'), 'utf8'))
   if (!isRecord(manifest) || !isRecord(manifest.tools)) {
-    throw new MeasurementFailure('tools.json has no tools map');
+    throw new MeasurementFailure('tools.json has no tools map')
   }
   for (const [name, pinned] of Object.entries(manifest.tools)) {
     if (typeof pinned !== 'string') {
-      throw new MeasurementFailure(
-        `tools.json pin for ${name} is not a string`
-      );
+      throw new MeasurementFailure(`tools.json pin for ${name} is not a string`)
     }
-    let installed;
+    let installed
     try {
-      installed = toolVersion(name);
+      installed = toolVersion(name)
     } catch {
       throw new MeasurementFailure(
         `measurement tool ${name} is not installed; provision with the exact command in tools.json`
-      );
+      )
     }
     if (installed !== pinned) {
       throw new MeasurementFailure(
         `measurement tool ${name} is ${installed}, pinned at ${pinned} in tools.json; reprovision before measuring`
-      );
+      )
     }
   }
 }
@@ -104,57 +102,57 @@ function runSuite() {
       `--import ${join(here, 'browser-preload.mjs')}`,
       process.env.NODE_OPTIONS || ''
     ].join(' ')
-  };
+  }
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, ['--test', 'tests/*.test.js'], {
       cwd: root,
       env,
       stdio: ['ignore', 'inherit', 'inherit'],
       shell: false
-    });
+    })
     const killer = setTimeout(() => {
-      child.kill('SIGKILL');
+      child.kill('SIGKILL')
       reject(
         new MeasurementFailure(
           `suite exceeded ${String(TIMEOUT_MS / 60000)} minutes; run failed, no numbers produced`
         )
-      );
-    }, TIMEOUT_MS);
+      )
+    }, TIMEOUT_MS)
     child.on('exit', (code) => {
-      clearTimeout(killer);
-      if (code === 0) resolve();
+      clearTimeout(killer)
+      if (code === 0) resolve()
       else
         reject(
           new MeasurementFailure(
             `suite exited ${String(code)}; measurement run failed`
           )
-        );
-    });
-  });
+        )
+    })
+  })
 }
 
 // The TCP port of a listening server. A server without a TCP address fails
 // here, where reading the port from it gave undefined or a TypeError.
 /** @param {import('node:http').Server} server */
 function portOf(server) {
-  const address = server.address();
+  const address = server.address()
   if (address === null || typeof address === 'string') {
-    throw new MeasurementFailure('the verification server has no TCP address');
+    throw new MeasurementFailure('the verification server has no TCP address')
   }
-  return address.port;
+  return address.port
 }
 
 // Starts a verification server without any coverage or preload, for the page
 // check that must not add coverage to the measurement.
 /** @param {(baseUrl: string) => Promise<void>} fn */
 async function withVerificationServer(fn) {
-  const { makeWorld } = await import('../helpers.js');
-  const w = await makeWorld();
+  const { makeWorld } = await import('../helpers.js')
+  const w = await makeWorld()
   const server = http.createServer((req, res) => {
     void (async () => {
-      const chunks = [];
-      for await (const c of req) chunks.push(c);
-      const hasBody = !['GET', 'HEAD'].includes(req.method ?? '');
+      const chunks = []
+      for await (const c of req) chunks.push(c)
+      const hasBody = !['GET', 'HEAD'].includes(req.method ?? '')
       const out = await w.worker.fetch(
         new Request(
           `http://localhost:${String(portOf(server))}${req.url ?? '/'}`,
@@ -169,62 +167,62 @@ async function withVerificationServer(fn) {
             body: hasBody ? Buffer.concat(chunks) : undefined
           }
         )
-      );
-      const cookies = out.headers.getSetCookie();
+      )
+      const cookies = out.headers.getSetCookie()
       for (const [k, v] of out.headers)
-        if (k !== 'set-cookie') res.setHeader(k, v);
-      if (cookies.length) res.setHeader('set-cookie', cookies);
-      res.statusCode = out.status;
-      res.end(Buffer.from(await out.arrayBuffer()));
-    })();
-  });
+        if (k !== 'set-cookie') res.setHeader(k, v)
+      if (cookies.length) res.setHeader('set-cookie', cookies)
+      res.statusCode = out.status
+      res.end(Buffer.from(await out.arrayBuffer()))
+    })()
+  })
   await new Promise((resolve) =>
     server.listen(0, '127.0.0.1', () => {
-      resolve(undefined);
+      resolve(undefined)
     })
-  );
+  )
   try {
-    await fn(`http://localhost:${String(portOf(server))}`);
+    await fn(`http://localhost:${String(portOf(server))}`)
   } finally {
-    server.close();
+    server.close()
   }
 }
 
-const runStartedAt = Date.now();
-mkdirSync(join(outDir, 'server'), { recursive: true });
-mkdirSync(join(outDir, 'browser'), { recursive: true });
+const runStartedAt = Date.now()
+mkdirSync(join(outDir, 'server'), { recursive: true })
+mkdirSync(join(outDir, 'browser'), { recursive: true })
 
 // The baseline names its production-source commit; the application source is
 // verified unchanged from it regardless of which branch the harness sits on,
 // and the harness revision is recorded separately.
-const PRODUCTION_COMMIT = '61afadce68ec95502b56c41d7d928dddb6dacd25';
-const commit = git('rev-parse', 'HEAD');
-const appDiff = git('diff', '--name-only', PRODUCTION_COMMIT, '--', 'src');
+const PRODUCTION_COMMIT = '61afadce68ec95502b56c41d7d928dddb6dacd25'
+const commit = git('rev-parse', 'HEAD')
+const appDiff = git('diff', '--name-only', PRODUCTION_COMMIT, '--', 'src')
 if (appDiff) {
   throw new MeasurementFailure(
     `application source differs from the pinned production commit ${PRODUCTION_COMMIT}:\n${appDiff}`
-  );
+  )
 }
 
-console.error(`measuring the full suite at ${commit} into ${outDir}`);
-checkToolVersions();
-await runSuite();
+console.error(`measuring the full suite at ${commit} into ${outDir}`)
+checkToolVersions()
+await runSuite()
 
 const serverEntries = validateServerDir(
   join(outDir, 'server'),
   runStartedAt,
   new Set(serverFiles().map((f) => f.url))
-);
-const browserCaptures = validateBrowserDir(join(outDir, 'browser'));
+)
+const browserCaptures = validateBrowserDir(join(outDir, 'browser'))
 if (browserFiles().length > 0 && browserCaptures.length === 0) {
   throw new MeasurementFailure(
     'no browser coverage captured; the page script would report 0% without evidence, so the run fails'
-  );
+  )
 }
-checkNavigationCoverage(join(outDir, 'browser'));
+checkNavigationCoverage(join(outDir, 'browser'))
 
-await withVerificationServer(checkPages);
-checkServedScripts(browserCaptures);
+await withVerificationServer(checkPages)
+checkServedScripts(browserCaptures)
 
 // Node pipeline: source comes from disk (V8 reports carry no source), which
 // the clean-tree check above ties to the pinned commit.
@@ -241,9 +239,9 @@ checkServedScripts(browserCaptures);
  */
 function jsonFileUrlToPath(value) {
   if (typeof value !== 'string') {
-    throw new TypeError('a server coverage entry url must be a string');
+    throw new TypeError('a server coverage entry url must be a string')
   }
-  return fileURLToPath(value);
+  return fileURLToPath(value)
 }
 
 const serverMerged = mergeV8Entries(
@@ -252,7 +250,7 @@ const serverMerged = mergeV8Entries(
     source: readFile(jsonFileUrlToPath(field(e, 'url'))),
     functions: field(e, 'functions')
   }))
-);
+)
 // Browser scripts key by path, with content identity still enforced across
 // every load.
 const browserMerged = mergeV8Entries(
@@ -262,35 +260,35 @@ const browserMerged = mergeV8Entries(
         url: new URL(String(field(e, 'url'))).pathname,
         source: field(e, 'source'),
         functions: field(e, 'functions')
-      };
+      }
     } catch {
-      return e;
+      return e
     }
   })
-);
+)
 
 // The page script converts as served, then every reported line shifts so it
 // lands on its exact line in the checked-in src/assets.js.
-const pageScriptPath = join(outDir, 'page-script.js');
-writeFileSync(pageScriptPath, pageScriptSource());
-const lineShift = pageScriptLineShift();
+const pageScriptPath = join(outDir, 'page-script.js')
+writeFileSync(pageScriptPath, pageScriptSource())
+const lineShift = pageScriptLineShift()
 
-const files = [];
+const files = []
 for (const f of serverFiles()) {
-  const merged = serverMerged.get(f.url);
-  if (!merged) continue; // never loaded: stays at 0% via the empty-file entry below
-  files.push({ path: f.rel, coverage: await toFileCoverage(merged, f.abs) });
+  const merged = serverMerged.get(f.url)
+  if (!merged) continue // never loaded: stays at 0% via the empty-file entry below
+  files.push({ path: f.rel, coverage: await toFileCoverage(merged, f.abs) })
 }
 for (const f of browserFiles()) {
-  const merged = browserMerged.get(f.servedPath);
-  if (!merged) continue;
+  const merged = browserMerged.get(f.servedPath)
+  if (!merged) continue
   files.push({
     path: f.rel,
     coverage: shiftCoverageLines(
       await toFileCoverage(merged, pageScriptPath),
       lineShift
     )
-  });
+  })
 }
 // Files on a list that never loaded count as 0%: give them an empty
 // execution so the converter emits fully-uncovered counts.
@@ -299,7 +297,7 @@ for (const f of serverFiles()) {
     files.push({
       path: f.rel,
       coverage: await toFileCoverage(uncovered(f.url, readFile(f.abs)), f.abs)
-    });
+    })
   }
 }
 for (const f of browserFiles()) {
@@ -313,11 +311,11 @@ for (const f of browserFiles()) {
         ),
         lineShift
       )
-    });
+    })
   }
 }
 
-const summary = summarize(files);
+const summary = summarize(files)
 const report = {
   repo: 'salutant',
   suite: 'full',
@@ -344,20 +342,20 @@ const report = {
   },
   runStartedAt: new Date(runStartedAt).toISOString(),
   files: summary
-};
-writeFileSync(join(outDir, 'report.json'), JSON.stringify(report, null, 2));
+}
+writeFileSync(join(outDir, 'report.json'), JSON.stringify(report, null, 2))
 
 for (const rel of [
   ...report.fileListScope.server,
   ...report.fileListScope.browser
 ]) {
-  const s = summary[rel];
+  const s = summary[rel]
   if (!s) {
-    console.log(`${rel}: not measured`);
-    continue;
+    console.log(`${rel}: not measured`)
+    continue
   }
   console.log(
     `${rel}: lines ${String(s.lines.covered)}/${String(s.lines.total)}, branches ${String(s.branches.covered)}/${String(s.branches.total)}, functions ${String(s.functions.covered)}/${String(s.functions.total)}`
-  );
+  )
 }
-console.log(`report: ${join(outDir, 'report.json')}`);
+console.log(`report: ${join(outDir, 'report.json')}`)

@@ -10,7 +10,7 @@ const CSP_BASE = [
   "img-src 'self'",
   "base-uri 'none'",
   "frame-ancestors 'none'"
-];
+]
 
 // options:
 //   connectOrigin - the one exact app origin the code page may call
@@ -26,12 +26,12 @@ export function securityHeaders(options = {}) {
     connectOrigin = null,
     formAction = "'none'",
     cache = 'no-store'
-  } = options;
-  const csp = [...CSP_BASE];
+  } = options
+  const csp = [...CSP_BASE]
   csp.push(
     connectOrigin ? `connect-src 'self' ${connectOrigin}` : "connect-src 'self'"
-  );
-  csp.push(`form-action ${formAction}`);
+  )
+  csp.push(`form-action ${formAction}`)
   const h = new Headers({
     'content-security-policy': csp.join('; '),
     'x-frame-options': 'DENY',
@@ -40,10 +40,10 @@ export function securityHeaders(options = {}) {
     'strict-transport-security': 'max-age=31536000',
     'permissions-policy': 'camera=(), microphone=(), geolocation=()',
     'cross-origin-opener-policy': 'same-origin'
-  });
-  if (cache === 'no-store') h.set('cache-control', 'no-store');
-  else h.set('cache-control', `public, max-age=${String(cache.publicSeconds)}`);
-  return h;
+  })
+  if (cache === 'no-store') h.set('cache-control', 'no-store')
+  else h.set('cache-control', `public, max-age=${String(cache.publicSeconds)}`)
+  return h
 }
 
 /**
@@ -52,12 +52,12 @@ export function securityHeaders(options = {}) {
  * @param {Parameters<typeof securityHeaders>[0]} [options]
  */
 export function respond(status, body, options = {}) {
-  const headers = securityHeaders(options);
+  const headers = securityHeaders(options)
   /** @type {string | null | undefined} */
-  let payload;
+  let payload
   if (typeof body === 'object' && body !== null) {
-    payload = JSON.stringify(body);
-    headers.set('content-type', 'application/json; charset=utf-8');
-  } else payload = body;
-  return new Response(payload, { status, headers });
+    payload = JSON.stringify(body)
+    headers.set('content-type', 'application/json; charset=utf-8')
+  } else payload = body
+  return new Response(payload, { status, headers })
 }

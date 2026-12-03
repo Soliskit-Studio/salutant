@@ -15,7 +15,7 @@ export class MemoryStore {
   /** @param {string} [snapshot] */
   constructor(snapshot) {
     /** @type {Map<unknown, unknown>} */
-    this.records = snapshot ? parseSnapshot(snapshot) : new Map();
+    this.records = snapshot ? parseSnapshot(snapshot) : new Map()
   }
 
   // Synchronous single-step state change. `fn` must not await.
@@ -25,20 +25,20 @@ export class MemoryStore {
    * @returns {T}
    */
   transact(fn) {
-    return fn(this);
+    return fn(this)
   }
 
   /** @param {unknown} key */
   get(key) {
-    const v = this.records.get(key);
-    return v === undefined ? undefined : structuredClone(v);
+    const v = this.records.get(key)
+    return v === undefined ? undefined : structuredClone(v)
   }
 
   // Read the raw reference inside a transaction only. Callers outside a
   // transact() must use get() so they cannot mutate shared state.
   /** @param {unknown} key */
   getRef(key) {
-    return this.records.get(key);
+    return this.records.get(key)
   }
 
   /**
@@ -46,23 +46,23 @@ export class MemoryStore {
    * @param {unknown} value
    */
   set(key, value) {
-    this.records.set(key, value);
+    this.records.set(key, value)
   }
 
   /** @param {unknown} key */
   delete(key) {
-    this.records.delete(key);
+    this.records.delete(key)
   }
 
   /** @param {string} prefix */
   keysWithPrefix(prefix) {
-    const out = [];
+    const out = []
     for (const k of this.records.keys()) {
       if (typeof k !== 'string')
-        throw new TypeError('store key is not a string');
-      if (k.startsWith(prefix)) out.push(k);
+        throw new TypeError('store key is not a string')
+      if (k.startsWith(prefix)) out.push(k)
     }
-    return out;
+    return out
   }
 
   // Point-in-time snapshot and restore, for the restore rehearsal (R14).
@@ -70,12 +70,12 @@ export class MemoryStore {
   // epoch is never in here, because the epoch lives outside restored
   // data by design.
   snapshot() {
-    return JSON.stringify([...this.records]);
+    return JSON.stringify([...this.records])
   }
 
   /** @param {string} snapshot */
   restoreFrom(snapshot) {
-    this.records = parseSnapshot(snapshot);
+    this.records = parseSnapshot(snapshot)
   }
 }
 
@@ -87,18 +87,18 @@ export class MemoryStore {
  */
 function parseSnapshot(snapshot) {
   /** @type {unknown} */
-  const parsed = JSON.parse(snapshot);
+  const parsed = JSON.parse(snapshot)
   /** @type {Map<unknown, unknown>} */
-  const records = new Map();
-  if (parsed === null || parsed === '') return records;
-  if (!Array.isArray(parsed)) throw new TypeError('snapshot is not iterable');
+  const records = new Map()
+  if (parsed === null || parsed === '') return records
+  if (!Array.isArray(parsed)) throw new TypeError('snapshot is not iterable')
   for (const item of parsed) {
     /** @type {unknown} */
-    const entry = item;
+    const entry = item
     if (typeof entry !== 'object' || entry === null)
-      throw new TypeError('snapshot entry is not an object');
-    const pair = /** @type {Record<string, unknown>} */ (entry);
-    records.set(pair[0], pair[1]);
+      throw new TypeError('snapshot entry is not an object')
+    const pair = /** @type {Record<string, unknown>} */ (entry)
+    records.set(pair[0], pair[1])
   }
-  return records;
+  return records
 }

@@ -15,11 +15,11 @@
 // sites are intentionally ill-typed - exercising the runtime validation is
 // the point of each test.
 
-import { dirname, join, relative } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import ts from 'typescript';
+import { dirname, join, relative } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import ts from 'typescript'
 
-const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 
 /**
  * @typedef {object} Expected
@@ -90,14 +90,14 @@ const EXPECTED = [
       "Argument of type '{ to: string; subject: string; text: string; }' is not assignable to parameter of type '{ requestId: string; to: string; subject: string; text: string; }'.   Property 'requestId' is missing in type '{ to: string; subject: string; text: string; }' but required in type '{ requestId: string; to: string; subject: string; text: string; }'.",
     count: 1
   }
-];
+]
 
 /**
  * @param {Expected} e
  * @returns {string}
  */
 function expectedKey(e) {
-  return `${e.file}::${e.test}::${e.callee}::arg${String(e.arg)} ${e.argText}::TS${String(e.code)}: ${e.message}`;
+  return `${e.file}::${e.test}::${e.callee}::arg${String(e.arg)} ${e.argText}::TS${String(e.code)}: ${e.message}`
 }
 
 /**
@@ -109,7 +109,7 @@ function expectedKey(e) {
  */
 function findNode(sf, start, end) {
   /** @type {ts.Expression | undefined} */
-  let found;
+  let found
   /** @param {ts.Node} node */
   const visit = (node) => {
     if (
@@ -117,12 +117,12 @@ function findNode(sf, start, end) {
       node.getEnd() === end &&
       ts.isExpression(node)
     ) {
-      found = node;
+      found = node
     }
-    ts.forEachChild(node, visit);
-  };
-  visit(sf);
-  return found;
+    ts.forEachChild(node, visit)
+  }
+  visit(sf)
+  return found
 }
 
 /**
@@ -134,16 +134,16 @@ function findNode(sf, start, end) {
  */
 function parentsOf(sf) {
   /** @type {Map<ts.Node, ts.Node>} */
-  const parents = new Map();
+  const parents = new Map()
   /** @param {ts.Node} node */
   const record = (node) => {
     ts.forEachChild(node, (child) => {
-      parents.set(child, node);
-      record(child);
-    });
-  };
-  record(sf);
-  return parents;
+      parents.set(child, node)
+      record(child)
+    })
+  }
+  record(sf)
+  return parents
 }
 
 /**
@@ -155,18 +155,18 @@ function parentsOf(sf) {
  */
 function enclosingCall(node, parents) {
   /** @type {ts.Node} */
-  let child = node;
+  let child = node
   for (let cur = parents.get(node); cur; cur = parents.get(cur)) {
     if (ts.isCallExpression(cur) || ts.isNewExpression(cur)) {
       // A new expression may carry no argument list at all.
       const index = cur.arguments
         ? cur.arguments.findIndex((a) => a === child)
-        : -1;
-      if (index >= 0) return { call: cur, index };
+        : -1
+      if (index >= 0) return { call: cur, index }
     }
-    child = cur;
+    child = cur
   }
-  return undefined;
+  return undefined
 }
 
 /**
@@ -183,10 +183,10 @@ function enclosingTest(node, parents) {
       cur.arguments.length > 0 &&
       ts.isStringLiteral(cur.arguments[0])
     ) {
-      return cur.arguments[0].text;
+      return cur.arguments[0].text
     }
   }
-  return undefined;
+  return undefined
 }
 
 /**
@@ -197,18 +197,18 @@ function enclosingTest(node, parents) {
  */
 function diagnosticKey(d) {
   if (!d.file || d.start === undefined || d.length === undefined) {
-    return undefined;
+    return undefined
   }
-  const node = findNode(d.file, d.start, d.start + d.length);
-  if (!node) return undefined;
-  const parents = parentsOf(d.file);
-  const call = enclosingCall(node, parents);
-  if (!call) return undefined;
-  const test = enclosingTest(call.call, parents);
-  if (test === undefined) return undefined;
-  const file = relative(root, d.file.fileName).replace(/\\/g, '/');
-  const message = ts.flattenDiagnosticMessageText(d.messageText, ' ');
-  return `${file}::${test}::${call.call.expression.getText()}::arg${String(call.index)} ${node.getText()}::TS${String(d.code)}: ${message}`;
+  const node = findNode(d.file, d.start, d.start + d.length)
+  if (!node) return undefined
+  const parents = parentsOf(d.file)
+  const call = enclosingCall(node, parents)
+  if (!call) return undefined
+  const test = enclosingTest(call.call, parents)
+  if (test === undefined) return undefined
+  const file = relative(root, d.file.fileName).replace(/\\/g, '/')
+  const message = ts.flattenDiagnosticMessageText(d.messageText, ' ')
+  return `${file}::${test}::${call.call.expression.getText()}::arg${String(call.index)} ${node.getText()}::TS${String(d.code)}: ${message}`
 }
 
 /**
@@ -216,60 +216,60 @@ function diagnosticKey(d) {
  * @returns {string}
  */
 function describe(d) {
-  const message = ts.flattenDiagnosticMessageText(d.messageText, ' ');
-  if (!d.file || d.start === undefined) return `global: ${message}`;
-  const { line, character } = d.file.getLineAndCharacterOfPosition(d.start);
-  const file = relative(root, d.file.fileName).replace(/\\/g, '/');
-  return `${file}(${String(line + 1)},${String(character + 1)}): error TS${String(d.code)}: ${message}`;
+  const message = ts.flattenDiagnosticMessageText(d.messageText, ' ')
+  if (!d.file || d.start === undefined) return `global: ${message}`
+  const { line, character } = d.file.getLineAndCharacterOfPosition(d.start)
+  const file = relative(root, d.file.fileName).replace(/\\/g, '/')
+  return `${file}(${String(line + 1)},${String(character + 1)}): error TS${String(d.code)}: ${message}`
 }
 
 const configPath = ts.findConfigFile(
   root,
   (f) => ts.sys.fileExists(f),
   'tsconfig.all.json'
-);
+)
 if (!configPath) {
-  console.error('tsconfig.all.json not found');
-  process.exit(1);
+  console.error('tsconfig.all.json not found')
+  process.exit(1)
 }
-const read = ts.readConfigFile(configPath, (f) => ts.sys.readFile(f));
+const read = ts.readConfigFile(configPath, (f) => ts.sys.readFile(f))
 if (read.error) {
-  console.error(describe(read.error));
-  process.exit(1);
+  console.error(describe(read.error))
+  process.exit(1)
 }
-const parsed = ts.parseJsonConfigFileContent(read.config, ts.sys, root);
-const program = ts.createProgram(parsed.fileNames, parsed.options);
-const diagnostics = [...parsed.errors, ...ts.getPreEmitDiagnostics(program)];
+const parsed = ts.parseJsonConfigFileContent(read.config, ts.sys, root)
+const program = ts.createProgram(parsed.fileNames, parsed.options)
+const diagnostics = [...parsed.errors, ...ts.getPreEmitDiagnostics(program)]
 
 /** @type {Map<string, number>} */
-const observed = new Map();
+const observed = new Map()
 /** @type {ts.Diagnostic[]} */
-const unexpected = [];
+const unexpected = []
 for (const d of diagnostics) {
-  const key = diagnosticKey(d);
-  const entry = EXPECTED.find((e) => expectedKey(e) === key);
+  const key = diagnosticKey(d)
+  const entry = EXPECTED.find((e) => expectedKey(e) === key)
   if (key !== undefined && entry) {
-    observed.set(key, (observed.get(key) ?? 0) + 1);
+    observed.set(key, (observed.get(key) ?? 0) + 1)
   } else {
-    unexpected.push(d);
+    unexpected.push(d)
   }
 }
 
-let failed = false;
+let failed = false
 for (const e of EXPECTED) {
-  const count = observed.get(expectedKey(e)) ?? 0;
+  const count = observed.get(expectedKey(e)) ?? 0
   if (count !== e.count) {
     console.error(
       `expected diagnostic ${expectedKey(e)} matched ${String(count)} time(s), expected ${String(e.count)}`
-    );
-    failed = true;
+    )
+    failed = true
   }
 }
 for (const d of unexpected) {
-  console.error(`unexpected diagnostic: ${describe(d)}`);
-  failed = true;
+  console.error(`unexpected diagnostic: ${describe(d)}`)
+  failed = true
 }
-if (failed) process.exit(1);
+if (failed) process.exit(1)
 console.error(
   `type-check clean apart from the ${String(EXPECTED.reduce((n, e) => n + e.count, 0))} expected diagnostic(s)`
-);
+)

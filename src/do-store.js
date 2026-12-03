@@ -14,7 +14,7 @@
 // This does not prove anything about real Durable Object behavior under
 // traffic; that remains the cloud-phase proof.
 
-const TABLE = 'records';
+const TABLE = 'records'
 
 /** @typedef {ArrayBuffer | string | number | null} SqlValue */
 /**
@@ -29,16 +29,16 @@ export class DurableObjectStore {
   // tests can supply an in-memory SQLite-shaped shim.
   /** @param {DurableStorageLike} storage */
   constructor(storage) {
-    this.storage = storage;
+    this.storage = storage
     /** @type {Map<unknown, { value: unknown, dirty: boolean }> | null} */
-    this.tx = null; // active transaction cache: Map key -> { value, dirty }
-    this._ensureTable();
+    this.tx = null // active transaction cache: Map key -> { value, dirty }
+    this._ensureTable()
   }
 
   _ensureTable() {
     this.storage.sql.exec(
       `CREATE TABLE IF NOT EXISTS ${TABLE} (key TEXT PRIMARY KEY, value TEXT NOT NULL)`
-    );
+    )
   }
 
   // Synchronous single-step state change. `fn` must not await.
@@ -49,26 +49,26 @@ export class DurableObjectStore {
    */
   transact(fn) {
     return this.storage.transactionSync(() => {
-      this.tx = new Map();
+      this.tx = new Map()
       try {
-        const result = fn(this);
+        const result = fn(this)
         for (const [key, entry] of this.tx) {
-          if (!entry.dirty) continue;
+          if (!entry.dirty) continue
           if (entry.value === undefined) {
-            this.storage.sql.exec(`DELETE FROM ${TABLE} WHERE key = ?`, key);
+            this.storage.sql.exec(`DELETE FROM ${TABLE} WHERE key = ?`, key)
           } else {
             this.storage.sql.exec(
               `INSERT OR REPLACE INTO ${TABLE} (key, value) VALUES (?, ?)`,
               key,
               JSON.stringify(entry.value)
-            );
+            )
           }
         }
-        return result;
+        return result
       } finally {
-        this.tx = null;
+        this.tx = null
       }
-    });
+    })
   }
 
   /**
@@ -77,32 +77,32 @@ export class DurableObjectStore {
    */
   _load(key, markDirty = false) {
     if (this.tx && this.tx.has(key)) {
-      const cached = this.tx.get(key);
-      if (cached === undefined) throw new TypeError('cached entry is missing');
-      if (markDirty && cached.value !== undefined) cached.dirty = true;
-      return cached.value;
+      const cached = this.tx.get(key)
+      if (cached === undefined) throw new TypeError('cached entry is missing')
+      if (markDirty && cached.value !== undefined) cached.dirty = true
+      return cached.value
     }
     const rows = this.storage.sql
       .exec(`SELECT value FROM ${TABLE} WHERE key = ?`, key)
-      .toArray();
+      .toArray()
     const value =
-      rows.length === 0 ? undefined : parseStoredValue(rows[0].value);
+      rows.length === 0 ? undefined : parseStoredValue(rows[0].value)
     if (this.tx)
-      this.tx.set(key, { value, dirty: markDirty && value !== undefined });
-    return value;
+      this.tx.set(key, { value, dirty: markDirty && value !== undefined })
+    return value
   }
 
   /** @param {unknown} key */
   get(key) {
-    const v = this._load(key);
-    return v === undefined ? undefined : structuredClone(v);
+    const v = this._load(key)
+    return v === undefined ? undefined : structuredClone(v)
   }
 
   // Read the raw reference inside a transaction only; mutations are
   // flushed when the transaction commits.
   /** @param {unknown} key */
   getRef(key) {
-    return this._load(key, true);
+    return this._load(key, true)
   }
 
   /**
@@ -111,45 +111,45 @@ export class DurableObjectStore {
    */
   set(key, value) {
     if (this.tx) {
-      this.tx.set(key, { value, dirty: true });
+      this.tx.set(key, { value, dirty: true })
     } else {
       this.storage.sql.exec(
         `INSERT OR REPLACE INTO ${TABLE} (key, value) VALUES (?, ?)`,
         key,
         JSON.stringify(value)
-      );
+      )
     }
   }
 
   /** @param {unknown} key */
   delete(key) {
     if (this.tx) {
-      this.tx.set(key, { value: undefined, dirty: true });
+      this.tx.set(key, { value: undefined, dirty: true })
     } else {
-      this.storage.sql.exec(`DELETE FROM ${TABLE} WHERE key = ?`, key);
+      this.storage.sql.exec(`DELETE FROM ${TABLE} WHERE key = ?`, key)
     }
   }
 
   /** @param {string} prefix */
   keysWithPrefix(prefix) {
-    const pattern = prefix.replace(/[%_\\]/g, (c) => `\\${c}`) + '%';
+    const pattern = prefix.replace(/[%_\\]/g, (c) => `\\${c}`) + '%'
     /** @type {Set<unknown>} */
     const out = new Set(
       this.storage.sql
         .exec(`SELECT key FROM ${TABLE} WHERE key LIKE ? ESCAPE '\\'`, pattern)
         .toArray()
         .map((r) => r.key)
-    );
+    )
     if (this.tx) {
       for (const [key, entry] of this.tx) {
         if (typeof key !== 'string')
-          throw new TypeError('store key is not a string');
-        if (!key.startsWith(prefix)) continue;
-        if (entry.value === undefined) out.delete(key);
-        else out.add(key);
+          throw new TypeError('store key is not a string')
+        if (!key.startsWith(prefix)) continue
+        if (entry.value === undefined) out.delete(key)
+        else out.add(key)
       }
     }
-    return [...out];
+    return [...out]
   }
 
   // Point-in-time snapshot and restore, for the restore rehearsal (R14).
@@ -160,7 +160,7 @@ export class DurableObjectStore {
   snapshot() {
     const rows = this.storage.sql
       .exec(`SELECT key, value FROM ${TABLE}`)
-      .toArray();
+      .toArray()
     /** @type {Map<unknown, unknown>} */
     const merged = new Map(
       rows.map(
@@ -169,47 +169,47 @@ export class DurableObjectStore {
           parseStoredValue(r.value)
         ]
       )
-    );
+    )
     if (this.tx) {
       for (const [key, entry] of this.tx) {
-        if (entry.value === undefined) merged.delete(key);
-        else merged.set(key, entry.value);
+        if (entry.value === undefined) merged.delete(key)
+        else merged.set(key, entry.value)
       }
     }
-    return JSON.stringify([...merged]);
+    return JSON.stringify([...merged])
   }
 
   /** @param {string} snapshot */
   restoreFrom(snapshot) {
-    const entries = restoreEntries(snapshot);
+    const entries = restoreEntries(snapshot)
     if (this.tx) {
       // Inside a transaction the replace goes through the working copy,
       // so it commits or rolls back with everything else. The working
       // copy is dropped first: a restore replaces the WHOLE contents,
       // so a key created earlier in this same transaction is gone too,
       // exactly like MemoryStore replacing its map.
-      this.tx = new Map();
+      this.tx = new Map()
       for (const row of this.storage.sql
         .exec(`SELECT key FROM ${TABLE}`)
         .toArray()) {
-        this.tx.set(row.key, { value: undefined, dirty: true });
+        this.tx.set(row.key, { value: undefined, dirty: true })
       }
       for (const [key, value] of entries)
-        this.tx.set(key, { value, dirty: true });
-      return;
+        this.tx.set(key, { value, dirty: true })
+      return
     }
     // Outside one, the whole replace is a single transaction: a crash
     // midway never leaves a partially restored table.
     this.storage.transactionSync(() => {
-      this.storage.sql.exec(`DELETE FROM ${TABLE}`);
+      this.storage.sql.exec(`DELETE FROM ${TABLE}`)
       for (const [key, value] of entries) {
         this.storage.sql.exec(
           `INSERT INTO ${TABLE} (key, value) VALUES (?, ?)`,
           key,
           JSON.stringify(value)
-        );
+        )
       }
-    });
+    })
   }
 }
 
@@ -219,17 +219,17 @@ export class DurableObjectStore {
 /** @template Env */
 export class SalutantStoreDO {
   /** @type {DurableObjectStore} */
-  store;
+  store
   /** @type {Env} */
-  env;
+  env
 
   /**
    * @param {{ storage: DurableStorageLike }} ctx
    * @param {Env} env
    */
   constructor(ctx, env) {
-    this.store = new DurableObjectStore(ctx.storage);
-    this.env = env;
+    this.store = new DurableObjectStore(ctx.storage)
+    this.env = env
   }
 }
 
@@ -242,10 +242,10 @@ export class SalutantStoreDO {
  */
 function parseStoredValue(value) {
   if (value instanceof ArrayBuffer)
-    throw new SyntaxError('stored ArrayBuffer is not JSON');
+    throw new SyntaxError('stored ArrayBuffer is not JSON')
   /** @type {unknown} */
-  const parsed = JSON.parse(String(value));
-  return parsed;
+  const parsed = JSON.parse(String(value))
+  return parsed
 }
 
 /**
@@ -256,19 +256,19 @@ function parseStoredValue(value) {
  */
 function restoreEntries(snapshot) {
   /** @type {unknown} */
-  const parsed = JSON.parse(snapshot);
-  return entries();
+  const parsed = JSON.parse(snapshot)
+  return entries()
 
   /** @returns {Generator<[unknown, unknown]>} */
   function* entries() {
     if (typeof parsed !== 'string' && !Array.isArray(parsed))
-      throw new TypeError('snapshot is not iterable');
-    const rows = /** @type {string | unknown[]} */ (parsed);
+      throw new TypeError('snapshot is not iterable')
+    const rows = /** @type {string | unknown[]} */ (parsed)
     for (const row of rows) {
       if (typeof row !== 'string' && !Array.isArray(row))
-        throw new TypeError('snapshot entry is not iterable');
-      const [key, value] = /** @type {string | unknown[]} */ (row);
-      yield [key, value];
+        throw new TypeError('snapshot entry is not iterable')
+      const [key, value] = /** @type {string | unknown[]} */ (row)
+      yield [key, value]
     }
   }
 }

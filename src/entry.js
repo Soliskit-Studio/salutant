@@ -21,22 +21,22 @@
 //   APPS            (secret) JSON [{ origin, callbackUrl }], exact only.
 //   SERVICE_ORIGIN  (var)    e.g. https://salutant.soliskit.com.
 
-import { SalutantService } from './service.js';
-import { SalutantStoreDO as StoreDO } from './do-store.js';
-import { ResendMailAdapter } from './mail-resend.js';
-import { createWorker } from './worker.js';
-import { fromBase64Url, recordOf } from './crypto.js';
+import { SalutantService } from './service.js'
+import { SalutantStoreDO as StoreDO } from './do-store.js'
+import { ResendMailAdapter } from './mail-resend.js'
+import { createWorker } from './worker.js'
+import { fromBase64Url, recordOf } from './crypto.js'
 
 // Exported for the signing-key boundary regression (tests/signing-key-jwk.test.js).
 /** @param {string} text */
 export async function importSigningKeys(text) {
   /** @type {unknown} */
-  const parsed = JSON.parse(text);
-  const { currentKid, keys } = recordOf(parsed);
+  const parsed = JSON.parse(text)
+  const { currentKid, keys } = recordOf(parsed)
   /** @type {Map<unknown, import('./service.js').SigningKey>} */
-  const signingKeys = new Map();
+  const signingKeys = new Map()
   for (const item of iterableJson(keys)) {
-    const k = recordOf(item);
+    const k = recordOf(item)
     const [publicKey, privateKey] = await Promise.all([
       crypto.subtle.importKey(
         'jwk',
@@ -52,15 +52,15 @@ export async function importSigningKeys(text) {
         true,
         ['sign']
       )
-    ]);
+    ])
     signingKeys.set(k.kid, {
       publicKey,
       privateKey,
       status: k.status,
       notAfterMs: k.notAfterMs
-    });
+    })
   }
-  return { signingKeys, currentKid };
+  return { signingKeys, currentKid }
 }
 
 /**
@@ -70,9 +70,9 @@ export async function importSigningKeys(text) {
  */
 /** @param {import('./do-store.js').DurableObjectStore} store @param {ServiceBindings} env */
 async function buildService(store, env) {
-  const { signingKeys, currentKid } = await importSigningKeys(env.SIGNING_KEYS);
+  const { signingKeys, currentKid } = await importSigningKeys(env.SIGNING_KEYS)
   /** @type {unknown} */
-  const epoch = JSON.parse(env.EPOCH);
+  const epoch = JSON.parse(env.EPOCH)
   const service = new SalutantService({
     store,
     mailer: new ResendMailAdapter({
@@ -83,8 +83,8 @@ async function buildService(store, env) {
       /** @returns {Promise<unknown>} */
       read() {
         return new Promise((resolve) => {
-          resolve(recordOf(epoch).value);
-        });
+          resolve(recordOf(epoch).value)
+        })
       }
     },
     allowlist: iterableOrNull(parseBinding(env.ALLOWLIST)),
@@ -94,9 +94,9 @@ async function buildService(store, env) {
     stateHmacKeyBytes: fromBase64Url(env.STATE_HMAC_KEY),
     signingKeys,
     currentKid
-  });
-  await service.ready();
-  return service;
+  })
+  await service.ready()
+  return service
 }
 
 // Durable Object class bound in wrangler.jsonc. Builds the service once
@@ -104,7 +104,7 @@ async function buildService(store, env) {
 // createWorker routing the local tests use, and the hourly alarm runs the
 // purge on the same single build. The alarm is the platform's private
 // scheduled invocation: no request route exposes the purge (issue #106).
-const PURGE_INTERVAL_MS = 3_600_000;
+const PURGE_INTERVAL_MS = 3_600_000
 
 /**
  * @typedef {import('./do-store.js').DurableStorageLike & {
@@ -122,27 +122,27 @@ export class SalutantStoreDO extends StoreDO {
    * @param {ServiceBindings} env
    */
   constructor(ctx, env) {
-    super(ctx, env);
-    this.ctx = ctx;
+    super(ctx, env)
+    this.ctx = ctx
     /** @type {Promise<SalutantService> | null} */
-    this.servicePromise = null;
+    this.servicePromise = null
     /** @type {Promise<ReturnType<typeof createWorker>> | null} */
-    this.workerPromise = null;
+    this.workerPromise = null
     // Schedule the hourly purge once per stored object. The alarm lives
     // in the object's own storage; the getAlarm check keeps a wake from
     // overriding the alarm that is about to run (platform guidance).
     void ctx.blockConcurrencyWhile(async () => {
       if (!(await ctx.storage.getAlarm())) {
-        await ctx.storage.setAlarm(Date.now() + PURGE_INTERVAL_MS);
+        await ctx.storage.setAlarm(Date.now() + PURGE_INTERVAL_MS)
       }
-    });
+    })
   }
 
   service() {
     if (!this.servicePromise) {
-      this.servicePromise = buildService(this.store, this.env);
+      this.servicePromise = buildService(this.store, this.env)
     }
-    return this.servicePromise;
+    return this.servicePromise
   }
 
   /** @param {Request} request */
@@ -150,10 +150,10 @@ export class SalutantStoreDO extends StoreDO {
     if (!this.workerPromise) {
       this.workerPromise = this.service().then((service) =>
         createWorker(service)
-      );
+      )
     }
-    const worker = await this.workerPromise;
-    return worker.fetch(request);
+    const worker = await this.workerPromise
+    return worker.fetch(request)
   }
 
   // Hourly housekeeping (issue #106): deletes every record past its
@@ -162,10 +162,10 @@ export class SalutantStoreDO extends StoreDO {
   // can delay cleanup.
   async alarm() {
     try {
-      const service = await this.service();
-      service.purge();
+      const service = await this.service()
+      service.purge()
     } finally {
-      await this.ctx.storage.setAlarm(Date.now() + PURGE_INTERVAL_MS);
+      await this.ctx.storage.setAlarm(Date.now() + PURGE_INTERVAL_MS)
     }
   }
 }
@@ -181,27 +181,27 @@ export default {
   async fetch(request, env) {
     const stub = env.SALUTANT_STORE.get(
       env.SALUTANT_STORE.idFromName('service')
-    );
-    return stub.fetch(request);
+    )
+    return stub.fetch(request)
   }
-};
+}
 
 /** @param {unknown} value @returns {Iterable<unknown>} */
 function iterableJson(value) {
-  if (typeof value === 'string') return value;
+  if (typeof value === 'string') return value
   if (Array.isArray(value)) {
-    const rows = /** @type {unknown[]} */ (value);
-    return rows;
+    const rows = /** @type {unknown[]} */ (value)
+    return rows
   }
-  throw new TypeError('JSON value is not iterable');
+  throw new TypeError('JSON value is not iterable')
 }
 
 /** @param {unknown} value @returns {JsonWebKey} */
 function checkedImportJwk(value) {
   // Preserve the former spread, then WebIDL's dictionary member conversions.
-  const fields = { ...(value === null ? {} : recordOf(value)) };
+  const fields = { ...(value === null ? {} : recordOf(value)) }
   /** @type {JsonWebKey} */
-  const jwk = { alg: 'EdDSA' };
+  const jwk = { alg: 'EdDSA' }
   for (const key of /** @type {const} */ ([
     'crv',
     'd',
@@ -221,58 +221,58 @@ function checkedImportJwk(value) {
     'x',
     'y'
   ])) {
-    const member = fields[key];
-    if (member === undefined) continue;
-    if (key === 'ext') jwk.ext = Boolean(member);
+    const member = fields[key]
+    if (member === undefined) continue
+    if (key === 'ext') jwk.ext = Boolean(member)
     else if (key === 'key_ops')
-      jwk.key_ops = jsonSequence(member).map((op) => jwkString(op));
-    else if (key === 'oth') jwk.oth = checkedOtherPrimes(member);
-    else jwk[key] = jwkString(member);
+      jwk.key_ops = jsonSequence(member).map((op) => jwkString(op))
+    else if (key === 'oth') jwk.oth = checkedOtherPrimes(member)
+    else jwk[key] = jwkString(member)
   }
-  return jwk;
+  return jwk
 }
 
 /** @param {unknown} value @returns {unknown[]} */
 function jsonSequence(value) {
   if (!Array.isArray(value))
-    throw new TypeError('JSON sequence is not an array');
-  return /** @type {unknown[]} */ (value);
+    throw new TypeError('JSON sequence is not an array')
+  return /** @type {unknown[]} */ (value)
 }
 
 /** @param {string} value @returns {unknown} */
 function parseBinding(value) {
-  return JSON.parse(value);
+  return JSON.parse(value)
 }
 /** @param {unknown} value @returns {Iterable<unknown> | null} */
 function iterableOrNull(value) {
-  if (value === null) return null;
-  return lazyJsonIterable(value);
+  if (value === null) return null
+  return lazyJsonIterable(value)
 }
 
 /** @param {unknown} value @returns {RsaOtherPrimesInfo[]} */
 function checkedOtherPrimes(value) {
   return jsonSequence(value).map((row) => {
     if (row !== null && typeof row !== 'object')
-      throw new TypeError('JWK other-prime member is not a dictionary');
-    const fields = row === null ? {} : recordOf(row);
+      throw new TypeError('JWK other-prime member is not a dictionary')
+    const fields = row === null ? {} : recordOf(row)
     /** @type {RsaOtherPrimesInfo} */
-    const item = {};
+    const item = {}
     for (const key of /** @type {const} */ (['d', 'r', 't'])) {
-      const member = fields[key];
-      if (member !== undefined) item[key] = jwkString(member);
+      const member = fields[key]
+      if (member !== undefined) item[key] = jwkString(member)
     }
-    return item;
-  });
+    return item
+  })
 }
 
 /** @param {unknown} value @returns {IterableIterator<unknown>} */
 function* lazyJsonIterable(value) {
-  yield* iterableJson(value);
+  yield* iterableJson(value)
 }
 
 /** @param {unknown} value @returns {string} */
 function jwkString(value) {
   if (value !== null && typeof value === 'object')
-    throw new TypeError('JWK string member must be a JSON scalar');
-  return String(value);
+    throw new TypeError('JWK string member must be a JSON scalar')
+  return String(value)
 }

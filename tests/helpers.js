@@ -1,20 +1,20 @@
 // Shared test harness. Builds a world: mock service + stub app with
 // injected fakes and a controllable clock. Example addresses and origins
 // only; nothing real is referenced.
-import assert from 'node:assert/strict';
-import { DatabaseSync } from 'node:sqlite';
-import { MemoryStore } from '../src/storage.js';
-import { SalutantService } from '../src/service.js';
-import { MockMailAdapter } from '../src/mail-mock.js';
-import { StubApp } from '../src/stub-app.js';
-import { createWorker } from '../src/worker.js';
-import { generateSigningKeyPair } from '../src/crypto.js';
+import assert from 'node:assert/strict'
+import { DatabaseSync } from 'node:sqlite'
+import { MemoryStore } from '../src/storage.js'
+import { SalutantService } from '../src/service.js'
+import { MockMailAdapter } from '../src/mail-mock.js'
+import { StubApp } from '../src/stub-app.js'
+import { createWorker } from '../src/worker.js'
+import { generateSigningKeyPair } from '../src/crypto.js'
 
-export const SERVICE_ORIGIN = 'https://salutant.example.test';
-export const APP_ORIGIN = 'https://app.example.test';
-export const OWNER = 'owner@example.test';
-export const STRANGER = 'stranger@example.test';
-export const ATTACKER = 'attacker@example.test';
+export const SERVICE_ORIGIN = 'https://salutant.example.test'
+export const APP_ORIGIN = 'https://app.example.test'
+export const OWNER = 'owner@example.test'
+export const STRANGER = 'stranger@example.test'
+export const ATTACKER = 'attacker@example.test'
 
 // Durable Object sql.exec rows hold strings, numbers, null or ArrayBuffer.
 // node:sqlite also reports bigint and Uint8Array; a Uint8Array is copied to an
@@ -26,17 +26,17 @@ export const ATTACKER = 'attacker@example.test';
  */
 function sqlValueOf(cell) {
   if (typeof cell === 'string' || typeof cell === 'number' || cell === null)
-    return cell;
-  if (cell instanceof Uint8Array) return cell.slice().buffer;
-  throw new TypeError('unsupported SQL value');
+    return cell
+  if (cell instanceof Uint8Array) return cell.slice().buffer
+  throw new TypeError('unsupported SQL value')
 }
 
 /** @param {Record<string, import('node:sqlite').SQLOutputValue>} row */
 function sqlRowOf(row) {
   /** @type {Record<string, import('../src/do-store.js').SqlValue>} */
-  const out = {};
-  for (const [name, cell] of Object.entries(row)) out[name] = sqlValueOf(cell);
-  return out;
+  const out = {}
+  for (const [name, cell] of Object.entries(row)) out[name] = sqlValueOf(cell)
+  return out
 }
 
 // Minimal Durable Object ctx.storage shape over a real SQLite engine:
@@ -44,7 +44,7 @@ function sqlRowOf(row) {
 // Lets the whole service suite run against DurableObjectStore, the
 // production storage twin, not only MemoryStore.
 export function makeDOStorage() {
-  const db = new DatabaseSync(':memory:');
+  const db = new DatabaseSync(':memory:')
   const storage = {
     // Count of non-SELECT statements run, so tests can prove that a
     // read-only pass writes nothing. Reset it between phases; the
@@ -54,49 +54,49 @@ export function makeDOStorage() {
     alarmMs: /** @type {number | null} */ (null),
     /** @param {number} ms */
     setAlarm(ms) {
-      storage.alarmMs = ms;
+      storage.alarmMs = ms
     },
     getAlarm() {
-      return Promise.resolve(storage.alarmMs);
+      return Promise.resolve(storage.alarmMs)
     },
     sql: {
       /** @param {string} query @param {import("node:sqlite").SQLInputValue[]} params */
       exec(query, ...params) {
-        if (!/^\s*select/i.test(query)) storage.writes++;
-        const stmt = db.prepare(query);
+        if (!/^\s*select/i.test(query)) storage.writes++
+        const stmt = db.prepare(query)
         if (/^\s*select/i.test(query)) {
-          const rows = stmt.all(...params).map(sqlRowOf);
-          return { toArray: () => rows };
+          const rows = stmt.all(...params).map(sqlRowOf)
+          return { toArray: () => rows }
         }
-        stmt.run(...params);
-        return { toArray: () => [] };
+        stmt.run(...params)
+        return { toArray: () => [] }
       }
     },
     /** @template T @param {() => T} fn @returns {T} */
     transactionSync(fn) {
-      db.exec('BEGIN');
+      db.exec('BEGIN')
       try {
-        const result = fn();
-        db.exec('COMMIT');
-        return result;
+        const result = fn()
+        db.exec('COMMIT')
+        return result
       } catch (err) {
-        db.exec('ROLLBACK');
-        throw err;
+        db.exec('ROLLBACK')
+        throw err
       }
     }
-  };
-  return storage;
+  }
+  return storage
 }
 
 export class ControllableEpoch {
   constructor(value = 1) {
-    this.value = value;
-    this.available = true;
+    this.value = value
+    this.available = true
   }
   read() {
     if (!this.available)
-      return Promise.reject(new Error('epoch source unavailable'));
-    return Promise.resolve(this.value);
+      return Promise.reject(new Error('epoch source unavailable'))
+    return Promise.resolve(this.value)
   }
 }
 
@@ -154,18 +154,18 @@ export async function makeWorld({
   appConfig = {},
   storeFactory = () => new MemoryStore()
 } = {}) {
-  let clockNow = now;
-  const clock = () => clockNow;
-  const store = storeFactory();
-  const appStore = new MemoryStore();
-  const mailer = new MockMailAdapter({ behavior: mailerBehavior });
-  const epoch = new ControllableEpoch(1);
-  const keyPair = await generateSigningKeyPair();
+  let clockNow = now
+  const clock = () => clockNow
+  const store = storeFactory()
+  const appStore = new MemoryStore()
+  const mailer = new MockMailAdapter({ behavior: mailerBehavior })
+  const epoch = new ControllableEpoch(1)
+  const keyPair = await generateSigningKeyPair()
   const signingKeys = new Map([
     ['k1', { ...keyPair, status: 'current', notAfterMs: null }]
-  ]);
+  ])
   /** @type {NonNullable<import("../src/service.js").ServiceOptions["logSink"]>} */
-  const logSink = [];
+  const logSink = []
   const service = new SalutantService({
     store,
     mailer,
@@ -180,28 +180,28 @@ export async function makeWorld({
     clock,
     logSink,
     config
-  });
-  await service.ready();
-  const worker = createWorker(service);
+  })
+  await service.ready()
+  const worker = createWorker(service)
   const app = new StubApp({
     origin: APP_ORIGIN,
     serviceOrigin: SERVICE_ORIGIN,
     fetchJwks: async () => {
       const r = await service.fetch(
         new Request(`${SERVICE_ORIGIN}/.well-known/jwks.json`)
-      );
-      if (!r.ok) throw new Error('jwks unavailable');
+      )
+      if (!r.ok) throw new Error('jwks unavailable')
       /** @type {unknown} */
-      const body = await r.json();
-      assert.ok(isJwksBody(body));
-      return body;
+      const body = await r.json()
+      assert.ok(isJwksBody(body))
+      return body
     },
     store: appStore,
     stateHmacKeyBytes: globalThis.crypto.getRandomValues(new Uint8Array(32)),
     clock,
     config: appConfig
-  });
-  await app.ready();
+  })
+  await app.ready()
   return {
     service,
     worker,
@@ -214,14 +214,14 @@ export async function makeWorld({
     clock,
     /** @param {number} ms */
     advance: (ms) => {
-      clockNow += ms;
+      clockNow += ms
     },
     /** @param {number} v */
     setNow: (v) => {
-      clockNow = v;
+      clockNow = v
     },
     getNow: () => clockNow
-  };
+  }
 }
 
 // A minimal browser: a cookie jar plus the fetch calls the page script
@@ -229,9 +229,9 @@ export async function makeWorld({
 export class BrowserSession {
   /** @param {Awaited<ReturnType<typeof makeWorld>>} world */
   constructor(world) {
-    this.world = world;
+    this.world = world
     /** @type {Map<string, { value: string, path: string }>} */
-    this.cookies = new Map(); // name -> { value, path }
+    this.cookies = new Map() // name -> { value, path }
   }
   /** @param {string} path */
   _cookieHeaderFor(path) {
@@ -240,17 +240,17 @@ export class BrowserSession {
         .filter(([, c]) => path.startsWith(c.path))
         .map(([n, c]) => `${n}=${c.value}`)
         .join('; ') || null
-    );
+    )
   }
   /** @param {Response} response */
   _storeCookies(response) {
-    const setC = response.headers.getSetCookie();
+    const setC = response.headers.getSetCookie()
     for (const line of setC) {
-      const [pair, ...attrs] = line.split(';').map((s) => s.trim());
-      const [name, value] = pair.split('=');
+      const [pair, ...attrs] = line.split(';').map((s) => s.trim())
+      const [name, value] = pair.split('=')
       const path =
-        attrs.find((a) => a.toLowerCase().startsWith('path='))?.slice(5) ?? '/';
-      this.cookies.set(name, { value, path });
+        attrs.find((a) => a.toLowerCase().startsWith('path='))?.slice(5) ?? '/'
+      this.cookies.set(name, { value, path })
     }
   }
   /**
@@ -278,9 +278,9 @@ export class BrowserSession {
         },
         body: JSON.stringify({ address, appOrigin, stateId })
       })
-    );
-    this._storeCookies(res);
-    return res;
+    )
+    this._storeCookies(res)
+    return res
   }
   /**
    * @param {object} options
@@ -298,18 +298,18 @@ export class BrowserSession {
         },
         body: JSON.stringify({ resendOf: challengeId, address })
       })
-    );
-    this._storeCookies(res);
-    return res;
+    )
+    this._storeCookies(res)
+    return res
   }
   /** @param {{challengeId: string, code: string | number | null | undefined, address: string | number, omitCookies?: boolean}} options */
   async verify({ challengeId, code, address, omitCookies = false }) {
-    const path = `/v1/challenges/${encodeURIComponent(challengeId)}/verify`;
+    const path = `/v1/challenges/${encodeURIComponent(challengeId)}/verify`
     /** @type {Record<string, string>} */
-    const headers = { 'content-type': 'application/json' };
+    const headers = { 'content-type': 'application/json' }
     if (!omitCookies) {
-      const c = this._cookieHeaderFor(path);
-      if (c) headers.cookie = c;
+      const c = this._cookieHeaderFor(path)
+      if (c) headers.cookie = c
     }
     return this.world.worker.fetch(
       new Request(`${SERVICE_ORIGIN}${path}`, {
@@ -317,14 +317,14 @@ export class BrowserSession {
         headers,
         body: JSON.stringify({ code, address })
       })
-    );
+    )
   }
   async getPage(appOrigin = APP_ORIGIN, stateId = 'x'.repeat(24)) {
     return this.world.worker.fetch(
       new Request(
         `${SERVICE_ORIGIN}/?app=${encodeURIComponent(appOrigin)}&state=${encodeURIComponent(stateId)}`
       )
-    );
+    )
   }
 }
 
@@ -355,7 +355,7 @@ function isCreatedBody(body) {
     body !== null &&
     'challengeId' in body &&
     typeof body.challengeId === 'string'
-  );
+  )
 }
 
 /**
@@ -370,7 +370,7 @@ function isVerifiedBody(body) {
     typeof body.proof === 'string' &&
     'state' in body &&
     typeof body.state === 'string'
-  );
+  )
 }
 
 /**
@@ -381,11 +381,11 @@ function isVerifiedBody(body) {
  */
 export async function readCreated(response) {
   /** @type {unknown} */
-  const body = await response.json();
+  const body = await response.json()
   if (!isCreatedBody(body)) {
-    throw new TypeError('challenge response has no string challengeId');
+    throw new TypeError('challenge response has no string challengeId')
   }
-  return body;
+  return body
 }
 
 /**
@@ -395,11 +395,11 @@ export async function readCreated(response) {
  */
 export async function readVerified(response) {
   /** @type {unknown} */
-  const body = await response.json();
+  const body = await response.json()
   if (!isVerifiedBody(body)) {
-    throw new TypeError('verify response has no string proof and state');
+    throw new TypeError('verify response has no string proof and state')
   }
-  return body;
+  return body
 }
 
 // Drive a whole sign-in the honest way. Returns every artifact.
@@ -408,38 +408,38 @@ export async function honestSignIn(
   world,
   { address = OWNER, browser = new BrowserSession(world), redeem = true } = {}
 ) {
-  const start = await world.app.startSignIn(null);
-  const page = await browser.getPage(APP_ORIGIN, start.stateId);
+  const start = await world.app.startSignIn(null)
+  const page = await browser.getPage(APP_ORIGIN, start.stateId)
   const create = await browser.postChallenge({
     address,
     stateId: start.stateId
-  });
+  })
   /** @type {unknown} */
-  const created = await create.json();
+  const created = await create.json()
   if (!isCreatedBody(created)) {
-    throw new TypeError('challenge response has no string challengeId');
+    throw new TypeError('challenge response has no string challengeId')
   }
-  await world.service.drain();
-  const code = world.mailer.lastCode();
+  await world.service.drain()
+  const code = world.mailer.lastCode()
   const verify = await browser.verify({
     challengeId: created.challengeId,
     code,
     address
-  });
+  })
   /** @type {unknown} */
-  const verified = await verify.json();
+  const verified = await verify.json()
   if (!isVerifiedBody(verified)) {
-    throw new TypeError('verify response has no string proof and state');
+    throw new TypeError('verify response has no string proof and state')
   }
-  let exchange = null;
-  let complete = null;
+  let exchange = null
+  let complete = null
   if (verified.proof && redeem) {
     exchange = await world.app.handleExchange(
       { proof: verified.proof, state: verified.state },
       SERVICE_ORIGIN
-    );
+    )
     if (exchange.status === 200) {
-      complete = await world.app.handleComplete(`pre=${start.cookieValue}`);
+      complete = await world.app.handleComplete(`pre=${start.cookieValue}`)
     }
   }
   return {
@@ -453,12 +453,12 @@ export async function honestSignIn(
     exchange,
     complete,
     browser
-  };
+  }
 }
 
 /** @param {Response} response */
 export function bodyText(response) {
-  return response.text();
+  return response.text()
 }
 
 // A parsed JSON object, failing here as an assertion when the value is a
@@ -479,7 +479,7 @@ function isJwksBody(body) {
     Array.isArray(body.keys) &&
     body.keys.every((key) => isRecord(key) && typeof key.kid === 'string') &&
     typeof body.epoch === 'number'
-  );
+  )
 }
 
 /**
@@ -487,7 +487,7 @@ function isJwksBody(body) {
  * @returns {value is Record<string, unknown>}
  */
 export function isRecord(value) {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 // The key ids in a key listing. A listing without a keys list, or a key
@@ -500,12 +500,12 @@ export function keyIds(listing) {
       'keys' in listing &&
       Array.isArray(listing.keys),
     'the key listing carries a keys list'
-  );
+  )
   return listing.keys.map((key) => {
     /** @type {unknown} */
-    const item = key;
+    const item = key
     if (typeof item !== 'object' || item === null || !('kid' in item))
-      return undefined;
-    return item.kid;
-  });
+      return undefined
+    return item.kid
+  })
 }

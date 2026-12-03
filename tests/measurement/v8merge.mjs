@@ -5,7 +5,7 @@
 // V8 refines block ranges as code executes - so counts are not zipped here;
 // the converter accumulates every load onto the file's own structure.
 
-import { field, jsonToString } from './validate.mjs';
+import { field, jsonToString } from './validate.mjs'
 
 export class CoverageConflict extends Error {}
 
@@ -24,30 +24,30 @@ export class CoverageConflict extends Error {}
  */
 export function mergeV8Entries(entries) {
   /** @type {Map<unknown, MergedCoverage>} */
-  const byUrl = new Map();
+  const byUrl = new Map()
   for (const entry of entries) {
-    const url = field(entry, 'url');
-    if (!url) continue;
-    const source = field(entry, 'source');
-    const functions = field(entry, 'functions');
-    const existing = byUrl.get(url);
+    const url = field(entry, 'url')
+    if (!url) continue
+    const source = field(entry, 'source')
+    const functions = field(entry, 'functions')
+    const existing = byUrl.get(url)
     if (!existing) {
-      byUrl.set(url, { url, source, coverageList: [functions] });
-      continue;
+      byUrl.set(url, { url, source, coverageList: [functions] })
+      continue
     }
     // A take whose source could not be retrieved carries source undefined;
     // that is a retrieval gap, not a content signal, so it joins the file
     // without voting on identity. Two defined sources that differ still
     // fail the run, and a file with no defined source fails at conversion.
-    if (existing.source === undefined) existing.source = source;
+    if (existing.source === undefined) existing.source = source
     else if (source !== undefined && existing.source !== source) {
       throw new CoverageConflict(
         `coverage conflict: ${jsonToString(url)} appeared with two different contents`
-      );
+      )
     }
-    existing.coverageList.push(functions);
+    existing.coverageList.push(functions)
   }
-  return byUrl;
+  return byUrl
 }
 
 // A file on a list that never loaded counts as 0% for its pipeline: one
@@ -70,5 +70,5 @@ export function uncovered(url, source) {
         }
       ]
     ]
-  };
+  }
 }

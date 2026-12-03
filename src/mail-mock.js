@@ -8,13 +8,13 @@ export class MockMailAdapter {
    * @param {{ behavior?: string | ((message: { requestId: string, to: string, subject: string, text: string }) => string) }} [options]
    */
   constructor({ behavior = 'accepted' } = {}) {
-    this.behavior = behavior;
+    this.behavior = behavior
     /** @type {Array<{ requestId: string, providerId: string, to: string, subject: string, text: string, acceptedAt: number }>} */
-    this.outbox = []; // every accepted message, readable by tests
+    this.outbox = [] // every accepted message, readable by tests
     /** @type {Array<{ requestId: string, to: string, subject: string, outcome: string }>} */
-    this.attempts = []; // every send call, including uncertain/failed
+    this.attempts = [] // every send call, including uncertain/failed
     /** @type {string[]} */
-    this.reconciliations = [];
+    this.reconciliations = []
   }
 
   /**
@@ -23,16 +23,15 @@ export class MockMailAdapter {
    */
   send(message) {
     try {
-      const { requestId, to, subject, text } = message;
-      if (!requestId)
-        throw new Error('adapter contract: requestId is required');
+      const { requestId, to, subject, text } = message
+      if (!requestId) throw new Error('adapter contract: requestId is required')
       const outcome =
         typeof this.behavior === 'function'
           ? this.behavior({ requestId, to, subject, text })
-          : this.behavior;
-      this.attempts.push({ requestId, to, subject, outcome });
+          : this.behavior
+      this.attempts.push({ requestId, to, subject, outcome })
       if (outcome === 'accepted') {
-        const providerId = `mock-${String(this.outbox.length + 1)}`;
+        const providerId = `mock-${String(this.outbox.length + 1)}`
         this.outbox.push({
           requestId,
           providerId,
@@ -40,18 +39,18 @@ export class MockMailAdapter {
           subject,
           text,
           acceptedAt: Date.now()
-        });
-        return Promise.resolve({ outcome: 'accepted', providerId });
+        })
+        return Promise.resolve({ outcome: 'accepted', providerId })
       }
       if (outcome === 'uncertain')
-        return Promise.resolve({ outcome: 'uncertain' });
-      return Promise.resolve({ outcome: 'failed' });
+        return Promise.resolve({ outcome: 'uncertain' })
+      return Promise.resolve({ outcome: 'failed' })
     } catch (error) {
       const reason =
         error instanceof Error
           ? error
-          : new Error('mock mail adapter failed', { cause: error });
-      return Promise.reject(reason);
+          : new Error('mock mail adapter failed', { cause: error })
+      return Promise.reject(reason)
     }
   }
 
@@ -61,23 +60,23 @@ export class MockMailAdapter {
    */
   reconcile(requestId) {
     try {
-      this.reconciliations.push(requestId);
-      const hit = this.outbox.find((m) => m.requestId === requestId);
+      this.reconciliations.push(requestId)
+      const hit = this.outbox.find((m) => m.requestId === requestId)
       if (hit)
-        return Promise.resolve({ state: 'sent', providerId: hit.providerId });
-      return Promise.resolve({ state: 'absent' });
+        return Promise.resolve({ state: 'sent', providerId: hit.providerId })
+      return Promise.resolve({ state: 'absent' })
     } catch (error) {
       const reason =
         error instanceof Error
           ? error
-          : new Error('mock mail adapter failed', { cause: error });
-      return Promise.reject(reason);
+          : new Error('mock mail adapter failed', { cause: error })
+      return Promise.reject(reason)
     }
   }
 
   lastCode() {
-    const last = this.outbox.at(-1);
-    const m = last?.text.match(/\b(\d{6})\b/);
-    return m ? m[1] : undefined;
+    const last = this.outbox.at(-1)
+    const m = last?.text.match(/\b(\d{6})\b/)
+    return m ? m[1] : undefined
   }
 }
