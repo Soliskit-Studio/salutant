@@ -5,7 +5,8 @@
     "scripts/**/*.js",
     "scripts/verify-mutation-report.mjs",
     "tests/**/*.js",
-    "tests/**/*.mjs"
+    "tests/**/*.mjs",
+    "eslint.config.mjs"
   ],
   "exclude": ["node_modules"]
 }

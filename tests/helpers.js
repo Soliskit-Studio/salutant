@@ -108,7 +108,7 @@ export class ControllableEpoch {
  * @property {NonNullable<ConstructorParameters<typeof MockMailAdapter>[0]>['behavior']} [mailerBehavior]
  * @property {NonNullable<ConstructorParameters<typeof SalutantService>[0]>['config']} [config]
  * @property {NonNullable<ConstructorParameters<typeof StubApp>[0]>['config']} [appConfig]
- * @property {() => S} [storeFactory]
+ * @property {(() => S) | undefined} [storeFactory]
  */
 /**
  * @template {import('../src/service.js').ServiceStore} S

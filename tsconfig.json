@@ -18,7 +18,12 @@
       "dom.iterable",
       "dom.asynciterable",
       "es2024.promise"
-    ]
+    ],
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "exactOptionalPropertyTypes": true
   },
   "include": [
     "src/**/*.js",

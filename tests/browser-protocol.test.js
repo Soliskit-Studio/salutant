@@ -420,14 +420,14 @@ void test(
               new Request(
                 `https://localhost:${String(portOf(server))}${String(req.url)}`,
                 {
-                  method: req.method,
+                  ...(req.method === undefined ? {} : { method: req.method }),
                   headers: Object.fromEntries(
                     Object.entries(req.headers).map(([name, value]) => [
                       name,
                       String(value)
                     ])
                   ),
-                  body: hasBody ? Buffer.concat(chunks) : undefined
+                  ...(hasBody ? { body: Buffer.concat(chunks) } : {})
                 }
               )
             )
@@ -572,14 +572,14 @@ void test(
               new Request(
                 `https://localhost:${String(portOf(server))}${String(req.url)}`,
                 {
-                  method: req.method,
+                  ...(req.method === undefined ? {} : { method: req.method }),
                   headers: Object.fromEntries(
                     Object.entries(req.headers).map(([name, value]) => [
                       name,
                       String(value)
                     ])
                   ),
-                  body: hasBody ? Buffer.concat(chunks) : undefined
+                  ...(hasBody ? { body: Buffer.concat(chunks) } : {})
                 }
               )
             )
@@ -756,14 +756,14 @@ void test(
               new Request(
                 `https://localhost:${String(portOf(server))}${String(req.url)}`,
                 {
-                  method: req.method,
+                  ...(req.method === undefined ? {} : { method: req.method }),
                   headers: Object.fromEntries(
                     Object.entries(req.headers).map(([name, value]) => [
                       name,
                       String(value)
                     ])
                   ),
-                  body: hasBody ? Buffer.concat(chunks) : undefined
+                  ...(hasBody ? { body: Buffer.concat(chunks) } : {})
                 }
               )
             )

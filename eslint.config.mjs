@@ -2,14 +2,31 @@ import { defineConfig } from 'eslint/config'
 import js from '@eslint/js'
 import globals from 'globals'
 import tseslint from 'typescript-eslint'
-import promise from 'eslint-plugin-promise'
+import { createRequire } from 'node:module'
 import prettierRecommended from 'eslint-plugin-prettier/recommended'
+
+// eslint-plugin-promise ships no type declarations, so it is loaded as an
+// unknown value and checked at runtime instead of being declared or cast.
+/** @type {unknown} */
+const promisePlugin = createRequire(import.meta.url)('eslint-plugin-promise')
+/** @type {unknown} */
+const promiseConfigs =
+  typeof promisePlugin === 'object' && promisePlugin !== null
+    ? Reflect.get(promisePlugin, 'configs')
+    : undefined
+/** @type {unknown} */
+const promiseRecommended =
+  typeof promiseConfigs === 'object' && promiseConfigs !== null
+    ? Reflect.get(promiseConfigs, 'flat/recommended')
+    : undefined
+if (typeof promiseRecommended !== 'object' || promiseRecommended === null)
+  throw new Error('eslint-plugin-promise flat/recommended config is missing')
 
 export default defineConfig(
   { ignores: ['node_modules/'] },
   js.configs.recommended,
   tseslint.configs.recommended,
-  promise.configs['flat/recommended'],
+  promiseRecommended,
   prettierRecommended,
   {
     // tsconfig.json covers src and scripts with checkJs, so the project
@@ -50,7 +67,8 @@ export default defineConfig(
       'tests/stub-stored-boundaries.test.js',
       'tests/code-generation.test.js',
       'tests/mock-error-boundaries.test.js',
-      'tests/entry-json-boundaries.test.js'
+      'tests/entry-json-boundaries.test.js',
+      'eslint.config.mjs'
     ],
     extends: [
       ...tseslint.configs.recommendedTypeChecked,
@@ -93,7 +111,8 @@ export default defineConfig(
         'tests/stub-stored-boundaries.test.js',
         'tests/code-generation.test.js',
         'tests/mock-error-boundaries.test.js',
-        'tests/entry-json-boundaries.test.js'
+        'tests/entry-json-boundaries.test.js',
+        'eslint.config.mjs'
       ]
     })),
     languageOptions: {
@@ -105,7 +124,7 @@ export default defineConfig(
   },
   {
     // JS files no tsconfig covers get untyped rules only.
-    files: ['tests/**/*.js', 'tests/**/*.mjs', '*.mjs'],
+    files: ['tests/**/*.js', 'tests/**/*.mjs'],
     ignores: [
       'scripts/verify-mutation-report.mjs',
       'tests/measurement/v8merge.mjs',

@@ -65,7 +65,7 @@ const EXPECTED = [
     argText: '{ from: FROM }',
     code: 2345,
     message:
-      "Argument of type '{ from: string; }' is not assignable to parameter of type '{ apiKey: string; from: string; fetchImpl?: { (input: URL | RequestInfo, init?: RequestInit | undefined): Promise<Response>; (input: string | ... 1 more ... | Request, init?: RequestInit | undefined): Promise<...>; } | undefined; timeoutMs?: number | undefined; }'.   Property 'apiKey' is missing in type '{ from: string; }' but required in type '{ apiKey: string; from: string; fetchImpl?: { (input: URL | RequestInfo, init?: RequestInit | undefined): Promise<Response>; (input: string | ... 1 more ... | Request, init?: RequestInit | undefined): Promise<...>; } | undefined; timeoutMs?: number | undefined; }'.",
+      "Argument of type '{ from: string; }' is not assignable to parameter of type '{ apiKey: string; from: string; fetchImpl?: { (input: URL | RequestInfo, init?: RequestInit | undefined): Promise<Response>; (input: string | ... 1 more ... | Request, init?: RequestInit | undefined): Promise<...>; }; timeoutMs?: number; }'.   Property 'apiKey' is missing in type '{ from: string; }' but required in type '{ apiKey: string; from: string; fetchImpl?: { (input: URL | RequestInfo, init?: RequestInit | undefined): Promise<Response>; (input: string | ... 1 more ... | Request, init?: RequestInit | undefined): Promise<...>; }; timeoutMs?: number; }'.",
     count: 1
   },
   {
@@ -76,7 +76,7 @@ const EXPECTED = [
     argText: '{ apiKey: KEY }',
     code: 2345,
     message:
-      "Argument of type '{ apiKey: string; }' is not assignable to parameter of type '{ apiKey: string; from: string; fetchImpl?: { (input: URL | RequestInfo, init?: RequestInit | undefined): Promise<Response>; (input: string | ... 1 more ... | Request, init?: RequestInit | undefined): Promise<...>; } | undefined; timeoutMs?: number | undefined; }'.   Property 'from' is missing in type '{ apiKey: string; }' but required in type '{ apiKey: string; from: string; fetchImpl?: { (input: URL | RequestInfo, init?: RequestInit | undefined): Promise<Response>; (input: string | ... 1 more ... | Request, init?: RequestInit | undefined): Promise<...>; } | undefined; timeoutMs?: number | undefined; }'.",
+      "Argument of type '{ apiKey: string; }' is not assignable to parameter of type '{ apiKey: string; from: string; fetchImpl?: { (input: URL | RequestInfo, init?: RequestInit | undefined): Promise<Response>; (input: string | ... 1 more ... | Request, init?: RequestInit | undefined): Promise<...>; }; timeoutMs?: number; }'.   Property 'from' is missing in type '{ apiKey: string; }' but required in type '{ apiKey: string; from: string; fetchImpl?: { (input: URL | RequestInfo, init?: RequestInit | undefined): Promise<Response>; (input: string | ... 1 more ... | Request, init?: RequestInit | undefined): Promise<...>; }; timeoutMs?: number; }'.",
     count: 1
   },
   {

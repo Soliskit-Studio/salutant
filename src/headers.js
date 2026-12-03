@@ -59,5 +59,8 @@ export function respond(status, body, options = {}) {
     payload = JSON.stringify(body)
     headers.set('content-type', 'application/json; charset=utf-8')
   } else payload = body
-  return new Response(payload, { status, headers })
+  return new Response(payload, {
+    ...(status === undefined ? {} : { status }),
+    headers
+  })
 }

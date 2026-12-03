@@ -136,7 +136,7 @@ void test('a changed address or any received response gets a new key', async () 
 })
 
 void test('a resend names its challenge, has its own key and shows the wait message on a refusal', async () => {
-  const page = loadPage((url, n) => {
+  const page = loadPage((_url, n) => {
     if (n === 1) return Promise.resolve(ok({ challengeId: 'c1' }))
     return Promise.resolve(
       n === 2 ? ok({ error: 'cooldown' }, 429) : ok({}, 200)
