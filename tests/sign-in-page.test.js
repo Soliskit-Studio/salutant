@@ -63,13 +63,19 @@ function loadPage(respond) {
   elements['code-form'].hidden = true
   /** @type {{ url: string, key: string, body: Record<string, unknown> }[]} */
   const calls = []
+  /** @type {string[]} */
+  const assigned = []
   let keyCount = 0
   const context = vm.createContext({
     document: {
       /** @param {string} id */
       getElementById: (id) => elements[id]
     },
-    location: { search: '?app=https%3A%2F%2Fapp.example.test&state=s' },
+    location: {
+      search: '?app=https%3A%2F%2Fapp.example.test&state=s',
+      /** @param {string} url */
+      assign: (url) => assigned.push(url)
+    },
     crypto: { randomUUID: () => `key-${String(++keyCount)}` },
     URLSearchParams,
     encodeURIComponent,
@@ -87,7 +93,7 @@ function loadPage(respond) {
     }
   })
   vm.runInContext(PAGE_JS, context)
-  return { elements, calls }
+  return { elements, calls, assigned }
 }
 
 /** @param {ReturnType<typeof loadPage>} page */
@@ -174,4 +180,100 @@ void test('a double-click on Continue sends one verify and resend is blocked whi
   await first
   assert.equal(page.elements.resend.disabled, false)
   assert.match(page.elements.message.textContent, /did not work/)
+})
+
+void test('the address step sends the app and state, shows the same message and sends one request on a double-click', async () => {
+  const start = deferred()
+  const page = loadPage(() => start.promise)
+  page.elements.address.value = 'owner@example.test'
+  const first = page.elements['address-form'].fire('submit')
+  const second = page.elements['address-form'].fire('submit')
+  assert.equal(page.calls.length, 1, 'the second submit is ignored')
+  start.resolve(ok({}, 200))
+  await Promise.all([first, second])
+  assert.equal(page.calls[0].body.appOrigin, 'https://app.example.test')
+  assert.equal(page.calls[0].body.stateId, 's')
+  assert.equal(page.elements['address-form'].hidden, true)
+  assert.equal(page.elements['code-form'].hidden, false)
+  assert.match(page.elements.message.textContent, /If we can sign you in/)
+})
+
+void test('a failed address request shows the error and keeps the address form', async () => {
+  const page = loadPage(() => Promise.reject(new Error('network')))
+  await reachCodeStage(page)
+  assert.match(page.elements.message.textContent, /Something went wrong/)
+  assert.equal(page.elements['address-form'].hidden, false)
+  assert.equal(page.elements['code-form'].hidden, true)
+})
+
+void test('a resend that fails shows the error and the button works again', async () => {
+  const page = loadPage((_url, n) => {
+    if (n === 1) return Promise.resolve(ok({ challengeId: 'c1' }))
+    return n === 2
+      ? Promise.resolve(ok({}, 500))
+      : Promise.reject(new Error('network'))
+  })
+  await reachCodeStage(page)
+  await page.elements.resend.fire('click')
+  assert.match(page.elements.message.textContent, /Something went wrong/)
+  assert.equal(page.elements.resend.disabled, false)
+  page.elements.message.textContent = ''
+  await page.elements.resend.fire('click')
+  assert.equal(page.calls.length, 3, 'a second resend is allowed')
+  assert.match(page.elements.message.textContent, /Something went wrong/)
+  assert.equal(page.elements.resend.disabled, false)
+})
+
+void test('a failed verify request shows the error and can be tried again', async () => {
+  const page = loadPage((url) =>
+    url.includes('/verify')
+      ? Promise.reject(new Error('network'))
+      : Promise.resolve(ok({ challengeId: 'a/b c' }))
+  )
+  await reachCodeStage(page)
+  page.elements.code.value = '123456'
+  await page.elements['code-form'].fire('submit')
+  assert.match(page.elements.message.textContent, /Something went wrong/)
+  assert.equal(page.elements.resend.disabled, false)
+  await page.elements['code-form'].fire('submit')
+  const verifies = page.calls.filter((c) => c.url.includes('/verify'))
+  assert.equal(verifies.length, 2, 'not stuck busy')
+  assert.equal(verifies[0].url, '/v1/challenges/a%2Fb%20c/verify')
+  assert.equal(verifies[0].body.code, '123456')
+  assert.equal(verifies[0].body.address, 'owner@example.test')
+})
+
+void test('a verified code is exchanged at the callback and then navigates; a refused exchange does not', async () => {
+  for (const exchangeStatus of [200, 403]) {
+    const page = loadPage((url) => {
+      if (url.includes('/verify')) {
+        return Promise.resolve(
+          ok({
+            callbackUrl: 'https://app.example.test/cb',
+            proof: 'p',
+            state: 's'
+          })
+        )
+      }
+      if (url === 'https://app.example.test/cb') {
+        return Promise.resolve(
+          ok({ completeUrl: 'https://app.example.test/done' }, exchangeStatus)
+        )
+      }
+      return Promise.resolve(ok({ challengeId: 'c1' }))
+    })
+    await reachCodeStage(page)
+    page.elements.code.value = '123456'
+    await page.elements['code-form'].fire('submit')
+    const exchange = page.calls[2]
+    assert.equal(exchange.url, 'https://app.example.test/cb')
+    assert.deepEqual(exchange.body, { proof: 'p', state: 's' })
+    if (exchangeStatus === 200) {
+      assert.deepEqual(page.assigned, ['https://app.example.test/done'])
+    } else {
+      assert.deepEqual(page.assigned, [])
+      assert.match(page.elements.message.textContent, /Sign-in failed/)
+    }
+    assert.equal(page.elements.resend.disabled, false)
+  }
 })
