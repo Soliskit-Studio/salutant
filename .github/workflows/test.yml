@@ -319,10 +319,10 @@ jobs:
           - { shard: crypto, mutate: src/crypto.js }
           - { shard: headers, mutate: src/headers.js }
           - { shard: mail-mock, mutate: src/mail-mock.js }
-          - { shard: service-1of4, mutate: 'src/service.js:1-247', shards: '1-247 248-546 547-904 905-99999' }
-          - { shard: service-2of4, mutate: 'src/service.js:248-546', shards: '1-247 248-546 547-904 905-99999' }
-          - { shard: service-3of4, mutate: 'src/service.js:547-904', shards: '1-247 248-546 547-904 905-99999' }
-          - { shard: service-4of4, mutate: 'src/service.js:905-99999', shards: '1-247 248-546 547-904 905-99999' }
+          - { shard: service-1of4, mutate: 'src/service.js:1-247', shards: '1-247 248-546 547-903 904-99999' }
+          - { shard: service-2of4, mutate: 'src/service.js:248-546', shards: '1-247 248-546 547-903 904-99999' }
+          - { shard: service-3of4, mutate: 'src/service.js:547-903', shards: '1-247 248-546 547-903 904-99999' }
+          - { shard: service-4of4, mutate: 'src/service.js:904-99999', shards: '1-247 248-546 547-903 904-99999' }
           - { shard: storage, mutate: src/storage.js }
           - { shard: stub-app, mutate: src/stub-app.js }
           - { shard: worker, mutate: src/worker.js }
