@@ -157,6 +157,14 @@ const PUBLIC_ATTRIBUTION_LINES = [
     addressSha256:
       '5f03883e1219e57df95da0cb3add100fc59bbe0c6ef568d354ea39f1bdb26d8d',
     count: 1
+  },
+  {
+    path: '.github/workflows/credit-identity.yml',
+    lineSha256:
+      'a5c8d7116f404757d39516a549700f88a210e0135ff9d30a85e021859865a6cf',
+    addressSha256:
+      '5f03883e1219e57df95da0cb3add100fc59bbe0c6ef568d354ea39f1bdb26d8d',
+    count: 2
   }
 ]
 
