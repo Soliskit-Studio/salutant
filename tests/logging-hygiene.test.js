@@ -62,8 +62,7 @@ function scanPublicFiles(files) {
   const hits = []
   for (const [file, text] of files) {
     for (const pattern of PATTERNS) {
-      const globalPattern = new RegExp(pattern.source, 'g')
-      for (const match of text.matchAll(globalPattern)) {
+      if (new RegExp(pattern.source).test(text)) {
         hits.push(`${file}: ${String(pattern)}`)
       }
     }
@@ -96,7 +95,10 @@ void test('every secret pattern matches its shape and a clean file passes', () =
       sample
     )
   }
-  assert.deepEqual(scanPublicFiles(new Map([['probe.txt', 'nothing here']])), [])
+  assert.deepEqual(
+    scanPublicFiles(new Map([['probe.txt', 'nothing here']])),
+    []
+  )
 })
 
 void test('a logged event drops entries older than 14 days and keeps newer ones', async () => {
