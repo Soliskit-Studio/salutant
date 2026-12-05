@@ -7,7 +7,7 @@ no provider account, domain setup, credential, or real send.
 
 ## Interface
 
-R numbers identify [requirements](../evidence-record.md).
+R numbers identify [requirements](../requirements.md).
 
 ```
 send({ requestId, to, subject, text }) -> Promise<SendResult>

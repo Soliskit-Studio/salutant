@@ -2,7 +2,7 @@
 
 The sign-in contract, acceptance checks, and choices still open.
 
-Bracketed values are proposals, not approved production settings. Local implementation is not cloud proof. [Evidence](evidence-record.md) owns results and provider facts.
+Bracketed values are proposals, not approved production settings. Local implementation is not cloud proof. [Evidence](evidence-record.md) owns provider facts.
 
 ## Terms
 

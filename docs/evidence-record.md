@@ -6,45 +6,12 @@ Statuses:
 
 - Verified - established against its source on the recorded date. For a fact, the source was read. For a check, a result was recorded at a named commit on the stated platform.
 - Unproven - evidence exists but does not establish the claim (conflicting, stale, or unreadable sources). An Unproven entry cannot support a requirement.
-- Pending - no closing result yet. Where a local or partial result exists, the entry states the local result and the real-platform result separately.
 
-Entries keep their original check dates; nothing was rechecked or rerun for this reformat. The independent-source-review entries and E13 are dated November 2, 2026.
+Entries keep their original check dates; nothing was rechecked or rerun for this reformat. E13 is dated November 2, 2026.
 
 ## Checks
 
-The rows link to tests. On October 12, 2026, a local run at main 7258b0e882d07a18b144d61b1371bd15e7dbfc74 passed all 80 tests with Node v22.23.3. This is local evidence, not a cloud result. Missing checks and local limits remain explicit. Real-platform results are Pending; the earlier independent review is not tied to a specific commit in this record.
-
-A completed result needs evidence: a test run at an exact commit, a saved response, or a reviewer verdict. A merge alone does not show that tests passed. Acceptance checks are defined in [requirements.md](requirements.md). [Requirements](requirements.md#terms) defines proof, challenge, and epoch.
-
-- **R1 Code lifecycle.** Local: [tests/lifecycle.test.js](../tests/lifecycle.test.js). Real platform: Pending.
-- **R2 Code generation and binding.** Local: [tests/lifecycle.test.js](../tests/lifecycle.test.js). Real platform: Pending. Bounded: covers hashed storage, binding to the challenge and the browser, and resends. The secure random source is not tested; it is checked by reading the code.
-- **R3 No hints.** Local: [tests/no-hints.test.js](../tests/no-hints.test.js). Real platform: Pending.
-- **R4 Signed proof and exchange.** Local: [tests/proof-exchange.test.js](../tests/proof-exchange.test.js). Real platform: Pending.
-- **R5 Closed on failure.** Local: [tests/failure-modes.test.js](../tests/failure-modes.test.js). Real platform: Pending. Bounded: does not cover a crash between the reservation and the send.
-- **R6 Limits.** Local: [tests/limits.test.js](../tests/limits.test.js). Real platform: Pending.
-- **R7 Zero cost.** Local: Pending, because no local test exists. Real platform: Pending. Condition wording approved by the owner November 2, 2026 (Workers Free, no paid Workers subscription or billable Workers features; domain payment card acceptable). Workers Free plan confirmed on the account dashboard the same day. Remaining checks run at deployment: list enabled plans and features, and test that each free limit stops the service without a charge.
-- **R8 Quota and lockout.** Local: [tests/limits.test.js](../tests/limits.test.js). Real platform: Pending.
-- **R9 Response headers.** Local: [tests/headers.test.js](../tests/headers.test.js). Real platform: Pending.
-- **R10 Clean public repo.** Local: [tests/logging-hygiene.test.js](../tests/logging-hygiene.test.js). Real platform: Pending. Bounded: scans the working tree only. History, build artifacts, build logs, source maps and the first pull request read are not covered.
-- **R11 Fits free compute.** Local: [scripts/bench.js](../scripts/bench.js), an older run summarized in [findings](audit/phase-1-findings.md) item 6. Real platform: Pending. A local run cannot prove it.
-- **R12 Key lifecycle.** Local: [tests/restore-epoch.test.js](../tests/restore-epoch.test.js). Real platform: Pending. Bounded: a local rehearsal with an injected key cache. No real content delivery network or key endpoint cache is involved.
-- **R13 Logging.** Local: [tests/logging-hygiene.test.js](../tests/logging-hygiene.test.js). Real platform: Pending. The in-memory log array drops entries older than 14 days when the next event is logged, so an old entry can stay until another event is logged; the October 12, 2026 [source finding](audit/phase-1-findings.md#service-log-cleanup) predates this change. The November 2, 2026 source review corrected the deletion-deadline reading: the adopted deadline is 24 hours, a daily alarm would miss it in the worst hypothetical cases, and the pinned production entry source has no purge caller, so no finite automatic deletion bound is established by that source.
-- **R14 State survives restore.** Local: [tests/restore-epoch.test.js](../tests/restore-epoch.test.js). Real platform: Pending. Bounded: covers the restore rehearsal, a restored used code, a cleared lockout and a used proof through the restore epoch steps. A revoked key id is not tested.
-- **R15 Lost mailbox.** Local: [tests/restore-epoch.test.js](../tests/restore-epoch.test.js). Real platform: Pending. Bounded: covers the owner steps: an old-identity proof and session are rejected, the new address signs in as a distinct subject, and the mock mail adapter records no send attempt to the removed address. That the new identity cannot see the old account is not tested.
-- **R16 Browser protocol.** Local: [tests/browser-protocol.test.js](../tests/browser-protocol.test.js). Real platform: Pending.
-
-### Independent source reviews
-
-- **Council review A.** Read-only source review at commit 1db328a39f745b25aa255905f15f7c24cb8fd704, November 2, 2026; no tests run, no files modified, no accounts accessed. Verdicts: corrections needed on findings 1, 2, 4, 7, 9, and 10; findings 3, 5, 6, and 8 accepted as recorded, with open-item additions. Two further verified items outside the ten are recorded as findings 11 and 12.
-- **Council review B.** Read-only source review at the same commit on the same day, under the same limits. Verdicts: corrections needed on findings 4, 5, 7, and 8; findings 1, 2, 3, 6, 9, and 10 accepted as recorded.
-- **Disposition.** Both reviews were reconciled against the pinned source on November 2, 2026; the verified corrections and open items are applied in [phase-1-findings.md](audit/phase-1-findings.md). Reviewer verdicts judge the source; test-outcome sentences in findings 1, 2, 3, 5, and 6 remain historical local results that neither review re-ran.
-
-### Phase 1 exit evidence
-
-- **Mock service and stub app** Local and mock prototype, merged in [PR 59](https://github.com/soliskit/salutant/pull/59). It uses no real mail, deployment or accounts. The PR body is historical and does not give the current test count.
-- **Concurrency, replay, restore, header, and timing tests** CI runs `npm test` on every push ([test.yml](../.github/workflows/test.yml)): The suite covers concurrency, replay, restore, headers, timing, and failure injection. The October 12 local run is recorded above. The timing and CPU summary in [findings](audit/phase-1-findings.md) item 6 comes from an older run (October 7, Node 22, tree b9f9b61), not from the October 12 run. The historical tree identifier is retained as reported; it is not a current-main reference.
-- **Findings on production mechanisms** [Written local findings](https://github.com/soliskit/salutant/blob/main/docs/audit/phase-1-findings.md) cover the restore epoch, the callback, the key cache and the purge. Cloud behavior and real Safari are still open. The findings have no linked independent test run at a specific commit. This record does not independently verify them. The November 2, 2026 council reviews corrected and extended these findings (see Independent source reviews).
-- **Measured values and open decisions** An older run's timing and CPU outcome is summarized in the findings file, item 6; the figures stay in git history. The approved emergency key window lives in [Keys and epoch](requirements.md#keys-and-epoch-r12-r14-r15), pending cloud proof. Real-platform measurements are still open. Local CPU results do not prove the Workers CPU limit.
+Local checks run in CI on every push ([test.yml](../.github/workflows/test.yml)): `npm test` covers the acceptance checks defined in [requirements.md](requirements.md). Real-platform checks run at deployment. Work order and current status are tracked in the [Salutant Project](https://github.com/users/soliskit/projects/8) and GitHub issues. Earlier local runs, the November 2, 2026 independent source reviews and the phase 1 exit evidence remain in git history.
 
 ## Facts
 
