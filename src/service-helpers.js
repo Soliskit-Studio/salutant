@@ -1,0 +1,271 @@
+// Shared helpers for the Salutant service parts: stored-record views,
+// rolling counters, request readers and the generic refusal shape. Moved
+// verbatim out of service.js; behavior is unchanged.
+
+import { randomId } from './crypto.js'
+
+/**
+ * @typedef {{ status: number, body: Record<string, unknown>, setCookie: string | null }} ReplayRecord
+ * @typedef {{ owner: Request, promise: Promise<ReplayRecord>, settle: (recorded: ReplayRecord) => void }} InflightRequest
+ */
+
+/**
+ * @typedef {object} ServiceStore
+ * @property {(key: unknown) => unknown} get
+ * @property {(key: unknown) => unknown} getRef
+ * @property {(key: unknown, value: unknown) => void} set
+ * @property {(key: unknown) => void} delete
+ * @property {(prefix: string) => unknown[]} keysWithPrefix
+ * @property {<T>(fn: (store: ServiceStore) => T) => T} transact
+ * @typedef {{ send(message: {requestId: string, to: string, subject: string, text: string}): Promise<import('./mail-resend.js').SendResult>, reconcile(requestId: string): Promise<import('./mail-resend.js').ReconcileResult> }} ServiceMailer
+ * @typedef {{ publicKey: CryptoKey, privateKey: CryptoKey, status: unknown, notAfterMs: unknown }} SigningKey
+ */
+
+// How long the daily and monthly send totals are kept: two days and 32 days.
+export const DAY_COUNTER_TTL_MS = 2 * 24 * 3_600_000
+export const MONTH_COUNTER_TTL_MS = 32 * 24 * 3_600_000
+
+/** @param {Request} request */
+export function sourceOf(request) {
+  // R6: the source address comes from the host's trusted header, never
+  // a client-supplied one.
+  return request.headers.get('cf-connecting-ip') ?? 'unknown'
+}
+
+/**
+ * @param {import('./service.js').SalutantService} service
+ * @param {Request} request
+ * @returns {Promise<{ tooBig?: true, bad?: true, body?: unknown }>}
+ */
+export async function jsonBody(service, request) {
+  // R6: request bodies are bounded. Read with a hard cap.
+  const stream = request.body
+  if (stream === null) throw new TypeError('request has no body')
+  const reader = stream.getReader()
+  const chunks = []
+  let total = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    total += value.byteLength
+    if (total > service.config.bodyLimitBytes) return { tooBig: true }
+    chunks.push(value)
+  }
+  /** @type {unknown} */
+  let body
+  try {
+    body = JSON.parse(new TextDecoder().decode(concatBytes(chunks)))
+  } catch {
+    return { bad: true }
+  }
+  return { body }
+}
+
+/**
+ * @param {unknown} appOrigin
+ * @param {string} purpose
+ * @param {unknown} challengeId
+ * @param {string} code
+ */
+export function codeHmacMessage(appOrigin, purpose, challengeId, code) {
+  return `${String(appOrigin)}|${purpose}|${String(challengeId)}|${code}`
+}
+
+/** @param {string} challengeId */
+export function cookieNameFragment(challengeId) {
+  return challengeId.replaceAll('-', '_')
+}
+
+// The generic refusal: random stand-in ids and a binding-shaped cookie,
+// indistinguishable from an acceptance on the wire (R3). The ids name
+// no record and the cookie binds nothing.
+/**
+ * @param {(status: number, body: Record<string, unknown>, setCookie?: string | null) => Response} respondAndRecord
+ */
+export function withheldChallenge(respondAndRecord) {
+  const requestId = randomId(16)
+  const challengeId = randomId(16)
+  const binding = randomId(24)
+  const setCookie = `sb_${cookieNameFragment(challengeId)}=${binding}; Path=/v1/challenges/${encodeURIComponent(challengeId)}/verify; Secure; HttpOnly; SameSite=Strict`
+  return respondAndRecord(
+    200,
+    { status: 'ok', requestId, challengeId },
+    setCookie
+  )
+}
+
+/**
+ * Field view of a parsed JSON body. Objects and arrays are returned as
+ * they are; primitives have no fields, as before.
+ * @param {unknown} value
+ * @returns {Record<string, unknown>}
+ */
+export function fieldsOf(value) {
+  if (typeof value !== 'object' || value === null) return {}
+  return /** @type {Record<string, unknown>} */ (value)
+}
+
+/** @param {Uint8Array[]} chunks */
+export function concatBytes(chunks) {
+  const out = new Uint8Array(chunks.reduce((n, c) => n + c.byteLength, 0))
+  let off = 0
+  for (const c of chunks) {
+    out.set(c, off)
+    off += c.byteLength
+  }
+  return out
+}
+
+// Rolling send reservations cover (now - 30 minutes, now]. Creates and
+// resends check and record in the same synchronous transaction. Failed or
+// uncertain sends still consume quota; refusals never add a timestamp.
+const SEND_WINDOW_MS = 30 * 60_000
+/**
+ * @param {ServiceStore} s
+ * @param {unknown} addressHash
+ * @param {number} now
+ */
+function recentSends(s, addressHash, now) {
+  const record = s.getRef(`counter:sendaddr:${String(addressHash)}:rolling`)
+  const timestamps =
+    record === null || record === undefined
+      ? []
+      : (storedFields(record).timestamps ?? [])
+  if (!Array.isArray(timestamps))
+    throw new TypeError('stored timestamps do not provide filter')
+  const values = /** @type {unknown[]} */ (timestamps)
+  return values.filter((time) => Number(time) > now - SEND_WINDOW_MS)
+}
+/**
+ * @param {ServiceStore} s
+ * @param {unknown} addressHash
+ * @param {number} now
+ */
+export function readRecentSends(s, addressHash, now) {
+  return recentSends(s, addressHash, now).length
+}
+/**
+ * @param {ServiceStore} s
+ * @param {unknown} addressHash
+ * @param {number} ttlMs
+ * @param {number} now
+ */
+export function recordSend(s, addressHash, ttlMs, now) {
+  const timestamps = recentSends(s, addressHash, now)
+  timestamps.push(now)
+  s.set(`counter:sendaddr:${String(addressHash)}:rolling`, {
+    timestamps,
+    expiresAtMs: now + ttlMs
+  })
+}
+/** @param {number} now */
+export function hourWindow(now) {
+  return `h:${String(Math.floor(now / 3_600_000))}`
+}
+/** @param {number} now */
+export function dayWindow(now) {
+  return `d:${new Date(now).toISOString().slice(0, 10)}`
+}
+/** @param {number} now */
+export function monthWindow(now) {
+  return `m:${new Date(now).toISOString().slice(0, 7)}`
+}
+
+// Counter records carry their own expiry, so address-linked state never
+// outlives its window while the plain day and month totals live to the
+// end of their period (R6).
+/**
+ * @param {ServiceStore} s
+ * @param {string} kind
+ * @param {string} window
+ * @param {number} ttlMs
+ * @param {number} now
+ */
+export function bump(s, kind, window, ttlMs, now) {
+  const key = `counter:${kind}:${window}`
+  const rec = s.getRef(key) ?? { count: 0, expiresAtMs: now + ttlMs }
+  writeStoredField(rec, 'count', addStoredNumber(storedFields(rec).count, 1))
+  s.set(key, rec)
+  return Number(storedFields(rec).count)
+}
+
+/**
+ * @param {ServiceStore} s
+ * @param {string} kind
+ * @param {string} window
+ */
+export function readCounter(s, kind, window) {
+  const record = s.getRef(`counter:${kind}:${window}`)
+  return record === null || record === undefined
+    ? 0
+    : Number(storedFields(record).count ?? 0)
+}
+
+/**
+ * A safe integer is a number; the second check excludes negative epochs.
+ * @param {unknown} value
+ * @returns {value is number}
+ */
+export function isEpoch(value) {
+  return Number.isSafeInteger(value) && Number(value) >= 0
+}
+
+/** @param {unknown} value */
+export function storedFields(value) {
+  if (value === null || value === undefined)
+    throw new TypeError('stored value has no members')
+  /** @type {unknown} */
+  const boxed = Object(value)
+  return /** @type {Record<string, unknown>} */ (boxed)
+}
+/** @param {unknown} target @param {string} key @param {unknown} value */
+export function writeStoredField(target, key, value) {
+  if (typeof target !== 'object')
+    throw new TypeError('stored value cannot be written')
+  const fields = /** @type {Record<string, unknown>} */ (target)
+  fields[key] = value
+}
+/** @param {unknown} value */
+export function storedString(value) {
+  if (typeof value !== 'string')
+    throw new TypeError('stored value is not a string')
+  return value
+}
+/** @param {unknown} value @param {number} amount */
+export function addStoredNumber(value, amount) {
+  if (typeof value === 'object' && value !== null)
+    throw new TypeError('stored additive operand is not a scalar')
+  if (typeof value === 'string') return value + String(amount)
+  return Number(value) + amount
+}
+/** @param {unknown} apps */
+export function configuredApps(apps) {
+  if (!Array.isArray(apps))
+    throw new TypeError('configured apps are not an array')
+  return /** @type {unknown[]} */ (apps)
+}
+/** @param {unknown} app */
+export function configuredAppOrigin(app) {
+  return storedFields(app).origin
+}
+
+/** @param {SigningKey | undefined} key */
+export function signingPrivateKey(key) {
+  if (key === undefined) throw new TypeError('signing key is missing')
+  return key.privateKey
+}
+/** @param {unknown} value */
+export function replayBody(value) {
+  if (value === null || value === undefined) return value
+  if (typeof value === 'object')
+    return /** @type {Record<string, unknown>} */ (value)
+  switch (typeof value) {
+    case 'string':
+    case 'number':
+    case 'boolean':
+    case 'bigint':
+      return String(value)
+    default:
+      throw new TypeError('stored response body is not a JSON value')
+  }
+}
