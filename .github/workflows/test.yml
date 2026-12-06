@@ -303,7 +303,7 @@ jobs:
           if [ "$verdict" = zero ]; then
             echo "No changed path is in the critical definition: mutation not triggered; the ordinary checks run separately."
           else
-            echo "Full sweep: every source file, one shard per file."
+            echo "Full sweep: every source file in seven balanced shards."
           fi
 
   mutation:
@@ -316,29 +316,26 @@ jobs:
     timeout-minutes: ${{ (contains(matrix.shard, 'service') || contains(matrix.shard, 'challenges')) && 45 || 30 }}
     strategy:
       fail-fast: false
-      # service.js is split into per-flow parts, so each source file is one
-      # whole-file shard and the wall time follows the largest file. The
-      # ranged-shard guard below stays for any file that later needs line
-      # ranges: the ranges must be contiguous from line 1, end with the
-      # 99999 sentinel to cover later file growth, and the AST check
-      # re-verifies coverage before every ranged run: a mutated node type
-      # spanning a boundary fails the job instead of being silently skipped.
+      # Balanced shards: the measured per-file durations (challenges about
+      # nine minutes, six files under two) are grouped into seven shards of
+      # roughly five to nine minutes each, largest first so the long pole
+      # starts first and fewer jobs queue behind the shared runner cap.
+      # Every listed file is mutated whole, so the mutant-identity check
+      # against an unsharded report still holds. The ranged-shard guard
+      # below stays for any file that later needs line ranges: the ranges
+      # must be contiguous from line 1, end with the 99999 sentinel to
+      # cover later file growth, and the AST check re-verifies coverage
+      # before every ranged run: a mutated node type spanning a boundary
+      # fails the job instead of being silently skipped.
       matrix:
         include:
-          - { shard: assets, mutate: src/assets.js }
           - { shard: challenges, mutate: src/challenges.js }
-          - { shard: cleanup, mutate: src/cleanup.js }
-          - { shard: crypto, mutate: src/crypto.js }
-          - { shard: headers, mutate: src/headers.js }
-          - { shard: mail-mock, mutate: src/mail-mock.js }
-          - { shard: resends, mutate: src/resends.js }
-          - { shard: routing, mutate: src/routing.js }
-          - { shard: service, mutate: src/service.js }
-          - { shard: service-helpers, mutate: src/service-helpers.js }
-          - { shard: storage, mutate: src/storage.js }
-          - { shard: stub-app, mutate: src/stub-app.js }
-          - { shard: verification, mutate: src/verification.js }
-          - { shard: worker, mutate: src/worker.js }
+          - { shard: stub-app+assets, mutate: 'src/stub-app.js,src/assets.js' }
+          - { shard: service-helpers+routing, mutate: 'src/service-helpers.js,src/routing.js' }
+          - { shard: crypto+headers, mutate: 'src/crypto.js,src/headers.js' }
+          - { shard: verification+cleanup, mutate: 'src/verification.js,src/cleanup.js' }
+          - { shard: resends+storage, mutate: 'src/resends.js,src/storage.js' }
+          - { shard: service+mail-mock+worker, mutate: 'src/service.js,src/mail-mock.js,src/worker.js' }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
