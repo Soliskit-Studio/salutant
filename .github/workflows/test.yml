@@ -303,7 +303,7 @@ jobs:
           if [ "$verdict" = zero ]; then
             echo "No changed path is in the critical definition: mutation not triggered; the ordinary checks run separately."
           else
-            echo "Full sweep: every source file; service.js runs as four line-range shards."
+            echo "Full sweep: every source file, one shard per file."
           fi
 
   mutation:
@@ -313,27 +313,31 @@ jobs:
     runs-on: ubuntu-latest
     env:
       STRYKER_VERSION: '10.1.1'
-    timeout-minutes: ${{ contains(matrix.shard, 'service') && 45 || 30 }}
+    timeout-minutes: ${{ (contains(matrix.shard, 'service') || contains(matrix.shard, 'challenges')) && 45 || 30 }}
     strategy:
       fail-fast: false
-      # service.js runs as four line-range shards so the wall time follows a
-      # smaller shard instead of the largest file. The ranges are contiguous
-      # from line 1, end with the 99999 sentinel to cover later file growth,
-      # and the AST check below re-verifies coverage before every ranged run:
-      # a mutated node type spanning a boundary fails the job instead of
-      # being silently skipped.
+      # service.js is split into per-flow parts, so each source file is one
+      # whole-file shard and the wall time follows the largest file. The
+      # ranged-shard guard below stays for any file that later needs line
+      # ranges: the ranges must be contiguous from line 1, end with the
+      # 99999 sentinel to cover later file growth, and the AST check
+      # re-verifies coverage before every ranged run: a mutated node type
+      # spanning a boundary fails the job instead of being silently skipped.
       matrix:
         include:
           - { shard: assets, mutate: src/assets.js }
+          - { shard: challenges, mutate: src/challenges.js }
+          - { shard: cleanup, mutate: src/cleanup.js }
           - { shard: crypto, mutate: src/crypto.js }
           - { shard: headers, mutate: src/headers.js }
           - { shard: mail-mock, mutate: src/mail-mock.js }
-          - { shard: service-1of4, mutate: 'src/service.js:1-247', shards: '1-247 248-546 547-903 904-99999' }
-          - { shard: service-2of4, mutate: 'src/service.js:248-546', shards: '1-247 248-546 547-903 904-99999' }
-          - { shard: service-3of4, mutate: 'src/service.js:547-903', shards: '1-247 248-546 547-903 904-99999' }
-          - { shard: service-4of4, mutate: 'src/service.js:904-99999', shards: '1-247 248-546 547-903 904-99999' }
+          - { shard: resends, mutate: src/resends.js }
+          - { shard: routing, mutate: src/routing.js }
+          - { shard: service, mutate: src/service.js }
+          - { shard: service-helpers, mutate: src/service-helpers.js }
           - { shard: storage, mutate: src/storage.js }
           - { shard: stub-app, mutate: src/stub-app.js }
+          - { shard: verification, mutate: src/verification.js }
           - { shard: worker, mutate: src/worker.js }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -451,7 +455,7 @@ jobs:
           --testRunner command
           --commandRunner.command "exec node --test tests/*.test.js"
           --mutate "${{ matrix.mutate }}"
-          --reporters ${{ contains(matrix.shard, 'service') && 'clear-text,progress-append-only,dots,json' || 'clear-text,json' }} --coverageAnalysis off
+          --reporters ${{ (contains(matrix.shard, 'service') || contains(matrix.shard, 'challenges')) && 'clear-text,progress-append-only,dots,json' || 'clear-text,json' }} --coverageAnalysis off
           --concurrency 1 --timeoutMS 20000
       # A zero-mutant shard reports NaN score and passes green
       # (salutant has no thresholds.break configured, so the score never
