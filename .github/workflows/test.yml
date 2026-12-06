@@ -84,7 +84,16 @@ jobs:
           node-version-file: package.json
           cache: npm
       - run: npm i --no-save "playwright@${PLAYWRIGHT_VERSION}"
-      - run: npx playwright install --with-deps webkit
+      - run: |
+          for attempt in 1 2 3; do
+            if npx playwright install --with-deps webkit; then
+              exit 0
+            fi
+            echo "install attempt $attempt failed; refreshing apt and retrying"
+            sudo apt-get update
+            sleep 15
+          done
+          exit 1
       - name: Check Playwright package version
         run: node -e "process.exit(require('playwright/package.json').version==='1.64.1'?0:1)"
       - name: Run the WebKit protocol tests
