@@ -1,5 +1,6 @@
-// Verify one mutation shard's report against the mutants the pinned
-// instrumenter generates, and print the shard's evidence table.
+// Verify one mutation shard's report (a single file or a comma-separated
+// group) against the mutants the pinned instrumenter generates, and print
+// the shard's evidence table.
 //
 // Two checks run here:
 // 1. Actual vs expected: every mutant the instrumenter generates for this
@@ -73,14 +74,20 @@ const keyOf = (mutatorName, replacement, start, end) =>
   `${mutatorName}|${replacement}|${start.line.toString()}:${start.column.toString()}-${end.line.toString()}:${end.column.toString()}`
 
 const args = process.argv.slice(2)
-const file = args.at(0)
+const fileArg = args.at(0)
 const reportPath = args.at(1)
 const ownRange = args.at(2)
 const plannedRanges = args.slice(3)
-if (!file || !reportPath) {
+if (!fileArg || !reportPath) {
   fail(
-    'usage: verify-mutation-report.mjs <file> <report.json> [own-range [all planned ranges...]]'
+    'usage: verify-mutation-report.mjs <file>[,<file>...] <report.json> [own-range [all planned ranges...]]'
   )
+}
+// A grouped shard lists its files comma-separated. Line ranges only make
+// sense for one file, so a grouped shard never carries them.
+const files = fileArg.split(',')
+if (files.length > 1 && (ownRange !== undefined || plannedRanges.length > 0)) {
+  fail('line ranges apply to single-file shards only')
 }
 for (const r of [ownRange, ...plannedRanges].filter(Boolean)) {
   if (!/^\d+-\d+$/.test(String(r))) fail(`bad range "${String(r)}"`)
@@ -107,54 +114,7 @@ if (!isRecord(report)) {
 if (!isRecord(report.files)) {
   fail('report schema unsupported: missing files object')
 }
-const entry = report.files[file]
-if (!isRecord(entry)) fail(`report contains no entry for ${file}`)
-if (!Array.isArray(entry.mutants)) {
-  fail(`report schema unsupported: files["${file}"].mutants is not an array`)
-}
-
-const TERMINAL = new Set([
-  'Killed',
-  'Survived',
-  'NoCoverage',
-  'Timeout',
-  'CompileError',
-  'RuntimeError',
-  'Ignored'
-])
-
-/** @type {Map<string, number>} */
-const reported = new Map() // key -> count
-/** @type {Map<string, string>} */
-const statusOf = new Map() // key -> status
-/** @type {Map<string, number>} */
-const statusCounts = new Map()
-/** @type {string[]} */
-const survivors = []
-/** @type {unknown[]} */
-const reportedMutants = entry.mutants
-for (const m of reportedMutants) {
-  const location = isRecord(m) ? readLocation(m.location) : undefined
-  if (
-    !isRecord(m) ||
-    typeof m.mutatorName !== 'string' ||
-    typeof m.replacement !== 'string' ||
-    !location ||
-    typeof m.status !== 'string'
-  ) {
-    fail(
-      `report schema unsupported: a mutant lacks mutatorName, replacement, location or status`
-    )
-  }
-  if (!TERMINAL.has(m.status)) fail(`unsupported mutant status "${m.status}"`)
-  const key = keyOf(m.mutatorName, m.replacement, location.start, location.end)
-  if (reported.has(key)) fail(`duplicate mutant inside the report: ${key}`)
-  reported.set(key, 1)
-  statusOf.set(key, m.status)
-  statusCounts.set(m.status, (statusCounts.get(m.status) ?? 0) + 1)
-  if (m.status === 'Survived') survivors.push(key)
-}
-
+const reportFiles = report.files
 // Expected mutants from the pinned instrumenter. Raw instrumenter locations
 // are 0-based; the report is 1-based, so expected identities shift +1/+1.
 const prefix = process.env.INSTRUMENTER_PREFIX
@@ -216,135 +176,198 @@ const instrumenter = Reflect.apply(
   undefined,
   [callMethod(injector, 'provideValue', ['logger', logger])]
 )
-const content = readFileSync(file, 'utf8')
-const lineCount = content.split('\n').length - (content.endsWith('\n') ? 1 : 0)
-/** @type {unknown} */
-const result = await callMethod(instrumenter, 'instrument', [
-  [{ name: file, mutate: true, content }],
-  {
-    mutate: [file],
-    reporters: [],
-    testRunner: 'command',
-    plugins: [],
-    allowEmpty: true,
-    ignorers: [],
-    excludedMutations: [],
-    mutator: { name: 'DEFAULT', plugins: null, excludedMutations: [] }
-  }
-])
-if (!isRecord(result) || !Array.isArray(result.mutants)) {
-  fail('instrumenter returned an unsupported result shape')
-}
-/** @type {unknown[]} */
-const generatedMutants = result.mutants
 /**
- * @param {Point} p
- * @returns {Point}
+ * Verifies one mutated file's report entries against the pinned
+ * instrumenter and prints its evidence table.
+ * @param {string} file
  */
-const oneBased = (p) => ({ line: p.line + 1, column: p.column + 1 })
-const all = generatedMutants.map((m) => {
-  const location = isRecord(m) ? readLocation(m.location) : undefined
-  if (
-    !isRecord(m) ||
-    typeof m.mutatorName !== 'string' ||
-    typeof m.replacement !== 'string' ||
-    !location
-  ) {
-    fail(
-      'instrumenter mutant schema unsupported: missing mutatorName, replacement or location'
-    )
+const verifyOne = async (file) => {
+  const entry = reportFiles[file]
+  if (!isRecord(entry)) fail(`report contains no entry for ${file}`)
+  if (!Array.isArray(entry.mutants)) {
+    fail(`report schema unsupported: files["${file}"].mutants is not an array`)
   }
-  const start = oneBased(location.start)
-  const end = oneBased(location.end)
-  return { key: keyOf(m.mutatorName, m.replacement, start, end), start, end }
-})
 
-// Stryker assigns a mutant to a line range only when its whole node is inside
-// (instrumenter shouldMutate), so the range's expected set is a line filter.
-/**
- * @param {{ start: Point, end: Point }} m
- * @param {string} range
- * @returns {boolean}
- */
-const inRange = (m, range) => {
-  const [a, b] = range.split('-').map(Number)
-  const end = Math.min(b, lineCount)
-  return m.start.line >= a && m.end.line <= end
-}
+  const TERMINAL = new Set([
+    'Killed',
+    'Survived',
+    'NoCoverage',
+    'Timeout',
+    'CompileError',
+    'RuntimeError',
+    'Ignored'
+  ])
 
-// Planned coverage for ranged shards: union of planned ranges == whole file.
-if (plannedRanges.length > 0) {
   /** @type {Map<string, number>} */
-  const planned = new Map()
-  for (const r of plannedRanges) {
-    for (const m of all) {
-      if (inRange(m, r)) planned.set(m.key, (planned.get(m.key) ?? 0) + 1)
+  const reported = new Map() // key -> count
+  /** @type {Map<string, string>} */
+  const statusOf = new Map() // key -> status
+  /** @type {Map<string, number>} */
+  const statusCounts = new Map()
+  /** @type {string[]} */
+  const survivors = []
+  /** @type {unknown[]} */
+  const reportedMutants = entry.mutants
+  for (const m of reportedMutants) {
+    const location = isRecord(m) ? readLocation(m.location) : undefined
+    if (
+      !isRecord(m) ||
+      typeof m.mutatorName !== 'string' ||
+      typeof m.replacement !== 'string' ||
+      !location ||
+      typeof m.status !== 'string'
+    ) {
+      fail(
+        `report schema unsupported: a mutant lacks mutatorName, replacement, location or status`
+      )
+    }
+    if (!TERMINAL.has(m.status)) fail(`unsupported mutant status "${m.status}"`)
+    const key = keyOf(
+      m.mutatorName,
+      m.replacement,
+      location.start,
+      location.end
+    )
+    if (reported.has(key)) fail(`duplicate mutant inside the report: ${key}`)
+    reported.set(key, 1)
+    statusOf.set(key, m.status)
+    statusCounts.set(m.status, (statusCounts.get(m.status) ?? 0) + 1)
+    if (m.status === 'Survived') survivors.push(key)
+  }
+
+  const content = readFileSync(file, 'utf8')
+  const lineCount =
+    content.split('\n').length - (content.endsWith('\n') ? 1 : 0)
+  /** @type {unknown} */
+  const result = await callMethod(instrumenter, 'instrument', [
+    [{ name: file, mutate: true, content }],
+    {
+      mutate: [file],
+      reporters: [],
+      testRunner: 'command',
+      plugins: [],
+      allowEmpty: true,
+      ignorers: [],
+      excludedMutations: [],
+      mutator: { name: 'DEFAULT', plugins: null, excludedMutations: [] }
+    }
+  ])
+  if (!isRecord(result) || !Array.isArray(result.mutants)) {
+    fail('instrumenter returned an unsupported result shape')
+  }
+  /** @type {unknown[]} */
+  const generatedMutants = result.mutants
+  /**
+   * @param {Point} p
+   * @returns {Point}
+   */
+  const oneBased = (p) => ({ line: p.line + 1, column: p.column + 1 })
+  const all = generatedMutants.map((m) => {
+    const location = isRecord(m) ? readLocation(m.location) : undefined
+    if (
+      !isRecord(m) ||
+      typeof m.mutatorName !== 'string' ||
+      typeof m.replacement !== 'string' ||
+      !location
+    ) {
+      fail(
+        'instrumenter mutant schema unsupported: missing mutatorName, replacement or location'
+      )
+    }
+    const start = oneBased(location.start)
+    const end = oneBased(location.end)
+    return { key: keyOf(m.mutatorName, m.replacement, start, end), start, end }
+  })
+
+  // Stryker assigns a mutant to a line range only when its whole node is inside
+  // (instrumenter shouldMutate), so the range's expected set is a line filter.
+  /**
+   * @param {{ start: Point, end: Point }} m
+   * @param {string} range
+   * @returns {boolean}
+   */
+  const inRange = (m, range) => {
+    const [a, b] = range.split('-').map(Number)
+    const end = Math.min(b, lineCount)
+    return m.start.line >= a && m.end.line <= end
+  }
+
+  // Planned coverage for ranged shards: union of planned ranges == whole file.
+  if (plannedRanges.length > 0) {
+    /** @type {Map<string, number>} */
+    const planned = new Map()
+    for (const r of plannedRanges) {
+      for (const m of all) {
+        if (inRange(m, r)) planned.set(m.key, (planned.get(m.key) ?? 0) + 1)
+      }
+    }
+    const missing = all.filter((m) => !planned.has(m.key))
+    const doubled = [...planned.entries()].filter(([, n]) => n > 1)
+    if (missing.length > 0) {
+      fail(
+        `planned ranges lose ${missing.length.toString()} mutant(s) (spanning a boundary?): ${missing
+          .slice(0, 5)
+          .map((m) => m.key)
+          .join(' ; ')}`
+      )
+    }
+    const firstDoubled = doubled.at(0)
+    if (firstDoubled) {
+      fail(
+        `planned ranges generate ${doubled.length.toString()} mutant(s) more than once: ${firstDoubled[0]}`
+      )
     }
   }
-  const missing = all.filter((m) => !planned.has(m.key))
-  const doubled = [...planned.entries()].filter(([, n]) => n > 1)
-  if (missing.length > 0) {
+
+  // Actual vs expected for this shard's own range (or the whole file).
+  const expected = ownRange ? all.filter((m) => inRange(m, ownRange)) : all
+  /** @type {Map<string, number>} */
+  const expectedKeys = new Map()
+  for (const m of expected)
+    expectedKeys.set(m.key, (expectedKeys.get(m.key) ?? 0) + 1)
+  const notReported = [...expectedKeys.keys()].filter((k) => !reported.has(k))
+  const notExpected = [...reported.keys()].filter((k) => !expectedKeys.has(k))
+  if (notReported.length > 0) {
     fail(
-      `planned ranges lose ${missing.length.toString()} mutant(s) (spanning a boundary?): ${missing
-        .slice(0, 5)
-        .map((m) => m.key)
-        .join(' ; ')}`
+      `report is missing ${notReported.length.toString()} expected mutant(s): ${notReported.slice(0, 5).join(' ; ')}`
     )
   }
-  const firstDoubled = doubled.at(0)
-  if (firstDoubled) {
+  if (notExpected.length > 0) {
     fail(
-      `planned ranges generate ${doubled.length.toString()} mutant(s) more than once: ${firstDoubled[0]}`
+      `report contains ${notExpected.length.toString()} unexpected mutant(s): ${notExpected.slice(0, 5).join(' ; ')}`
     )
+  }
+
+  // Detection floor: at least one mutant killed by a failing test.
+  const killed = statusCounts.get('Killed') ?? 0
+  if (killed === 0) {
+    fail(
+      'no mutant has status Killed; Timeouts, survivors and errors do not count'
+    )
+  }
+
+  // Evidence table: summary (when running in Actions) and log.
+  const lines = [
+    `### ${file}${ownRange ? ' ' + ownRange : ''}`,
+    '',
+    '| Status | Count |',
+    '| --- | ---: |',
+    ...[...statusCounts.entries()]
+      .sort()
+      .map(([s, n]) => `| ${s} | ${n.toString()} |`),
+    '',
+    `${all.length.toString()} mutants generated for the whole file; ${expected.length.toString()} expected in this shard; ${reported.size.toString()} reported; all matched.`
+  ]
+  if (survivors.length > 0) {
+    lines.push('', 'Survivors:')
+    for (const s of survivors) lines.push(`- ${s}`)
+  }
+  const table = lines.join('\n')
+  console.log(table)
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${table}\n\n`)
   }
 }
 
-// Actual vs expected for this shard's own range (or the whole file).
-const expected = ownRange ? all.filter((m) => inRange(m, ownRange)) : all
-/** @type {Map<string, number>} */
-const expectedKeys = new Map()
-for (const m of expected)
-  expectedKeys.set(m.key, (expectedKeys.get(m.key) ?? 0) + 1)
-const notReported = [...expectedKeys.keys()].filter((k) => !reported.has(k))
-const notExpected = [...reported.keys()].filter((k) => !expectedKeys.has(k))
-if (notReported.length > 0) {
-  fail(
-    `report is missing ${notReported.length.toString()} expected mutant(s): ${notReported.slice(0, 5).join(' ; ')}`
-  )
-}
-if (notExpected.length > 0) {
-  fail(
-    `report contains ${notExpected.length.toString()} unexpected mutant(s): ${notExpected.slice(0, 5).join(' ; ')}`
-  )
-}
-
-// Detection floor: at least one mutant killed by a failing test.
-const killed = statusCounts.get('Killed') ?? 0
-if (killed === 0) {
-  fail(
-    'no mutant has status Killed; Timeouts, survivors and errors do not count'
-  )
-}
-
-// Evidence table: summary (when running in Actions) and log.
-const lines = [
-  `### ${file}${ownRange ? ' ' + ownRange : ''}`,
-  '',
-  '| Status | Count |',
-  '| --- | ---: |',
-  ...[...statusCounts.entries()]
-    .sort()
-    .map(([s, n]) => `| ${s} | ${n.toString()} |`),
-  '',
-  `${all.length.toString()} mutants generated for the whole file; ${expected.length.toString()} expected in this shard; ${reported.size.toString()} reported; all matched.`
-]
-if (survivors.length > 0) {
-  lines.push('', 'Survivors:')
-  for (const s of survivors) lines.push(`- ${s}`)
-}
-const table = lines.join('\n')
-console.log(table)
-if (process.env.GITHUB_STEP_SUMMARY) {
-  appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${table}\n\n`)
-}
+for (const f of files) await verifyOne(f)
 console.log('verify-mutation-report: OK')
