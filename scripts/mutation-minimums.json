@@ -1,0 +1,19 @@
+{
+  "src/assets.js": 100.0,
+  "src/challenges.js": 82.4,
+  "src/cleanup.js": 86.8,
+  "src/crypto.js": 91.1,
+  "src/do-store.js": 86.5,
+  "src/entry.js": 97.2,
+  "src/headers.js": 97.8,
+  "src/mail-mock.js": 100.0,
+  "src/mail-resend.js": 91.0,
+  "src/resends.js": 85.9,
+  "src/routing.js": 88.2,
+  "src/service-helpers.js": 83.7,
+  "src/service.js": 85.7,
+  "src/storage.js": 86.0,
+  "src/stub-app.js": 78.6,
+  "src/verification.js": 82.0,
+  "src/worker.js": 97.9
+}

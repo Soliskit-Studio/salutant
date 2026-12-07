@@ -346,6 +346,33 @@ const verifyOne = async (file) => {
     )
   }
 
+  // Score floor: the file's mutation score must stay at or above its
+  // minimum in scripts/mutation-minimums.json. Killed and Timeout count as
+  // caught; compile and runtime errors are left out, as Stryker does. A file
+  // with no entry fails, so a new file cannot join the matrix without one.
+  // Raise a minimum when tests improve; lowering one is not allowed.
+  /** @type {unknown} */
+  const minimums = JSON.parse(
+    readFileSync(new URL('./mutation-minimums.json', import.meta.url), 'utf8')
+  )
+  if (!isRecord(minimums))
+    fail('scripts/mutation-minimums.json is not an object')
+  const floor = minimums[file]
+  if (typeof floor !== 'number') {
+    fail(`no minimum score for ${file} in scripts/mutation-minimums.json`)
+  }
+  const caught = killed + (statusCounts.get('Timeout') ?? 0)
+  const scored =
+    caught +
+    (statusCounts.get('Survived') ?? 0) +
+    (statusCounts.get('NoCoverage') ?? 0)
+  const score = scored === 0 ? 0 : (100 * caught) / scored
+  if (score < floor) {
+    fail(
+      `${file} mutation score ${score.toFixed(2)} is below its minimum ${floor.toString()}`
+    )
+  }
+
   // Evidence table: summary (when running in Actions) and log.
   const lines = [
     `### ${file}${ownRange ? ' ' + ownRange : ''}`,
@@ -355,6 +382,8 @@ const verifyOne = async (file) => {
     ...[...statusCounts.entries()]
       .sort()
       .map(([s, n]) => `| ${s} | ${n.toString()} |`),
+    '',
+    `Score ${score.toFixed(2)} against a minimum of ${floor.toString()}.`,
     '',
     `${all.length.toString()} mutants generated for the whole file; ${expected.length.toString()} expected in this shard; ${reported.size.toString()} reported; all matched.`
   ]
