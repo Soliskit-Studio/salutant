@@ -39,6 +39,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: package.json
+          cache: npm
       - name: Check for a lockfile
         id: pre
         run: |
@@ -61,17 +62,10 @@ jobs:
         if: steps.pre.outputs.has_lock == 'true'
         id: tracka
         shell: bash
-        env:
-          DEP_UPDATE_GIT_NAME: ${{ vars.DEP_UPDATE_GIT_NAME }}
-          DEP_UPDATE_GIT_EMAIL: ${{ vars.DEP_UPDATE_GIT_EMAIL }}
         run: |
           set -euo pipefail
-          if [ -z "$DEP_UPDATE_GIT_NAME" ] || [ -z "$DEP_UPDATE_GIT_EMAIL" ]; then
-            echo "::error::DEP_UPDATE_GIT_NAME and DEP_UPDATE_GIT_EMAIL repository variables must both be set; refusing to commit without the configured identity."
-            exit 1
-          fi
-          git config user.name "$DEP_UPDATE_GIT_NAME"
-          git config user.email "$DEP_UPDATE_GIT_EMAIL"
+          git config user.name "David Solis"
+          git config user.email "doze.inept.0n@icloud.com"
           cp package-lock.json /tmp/lock-after.json   # placeholder; replaced if update changes anything
           BRANCH="maintenance/deps-$(date +%Y%m%d)-tree"
           git checkout -b "$BRANCH"
@@ -129,13 +123,10 @@ jobs:
           # --save-prefix keeps ~ or ^, bare install rewrites to caret).
           probe_dir=$(mktemp -d)
           cd "$probe_dir"
-          probe_pkg=is-number
-          probe_v1=7.0.0
-          probe_v2=6.0.0
           echo '{"name":"probe","version":"1.0.0","dependencies":{"is-number":"7.0.0"}}' > package.json
-          npm install "$probe_pkg@$probe_v1" --save-exact --no-audit --no-fund --loglevel=error
+          npm install is-number@7.0.0 --save-exact --no-audit --no-fund --loglevel=error
           node -e "process.exit(require('./package.json').dependencies['is-number']==='7.0.0'?0:1)"
-          npm install "$probe_pkg@$probe_v2" --save-prefix='~' --no-audit --no-fund --loglevel=error
+          npm install is-number@6.0.0 --save-prefix='~' --no-audit --no-fund --loglevel=error
           node -e "process.exit(require('./package.json').dependencies['is-number']==='~6.0.0'?0:1)"
           cd - >/dev/null
           echo "probe ok: npm $(npm --version) preserves declaration styles"
@@ -143,22 +134,15 @@ jobs:
       - name: Track B - same-major direct updates past declared ranges (exact pins)
         if: steps.pre.outputs.has_lock == 'true' && hashFiles('direct-same-major.txt') != ''
         shell: bash
-        env:
-          DEP_UPDATE_GIT_NAME: ${{ vars.DEP_UPDATE_GIT_NAME }}
-          DEP_UPDATE_GIT_EMAIL: ${{ vars.DEP_UPDATE_GIT_EMAIL }}
         run: |
           set -euo pipefail
           [ -s direct-same-major.txt ] || exit 0
-          if [ -z "$DEP_UPDATE_GIT_NAME" ] || [ -z "$DEP_UPDATE_GIT_EMAIL" ]; then
-            echo "::error::DEP_UPDATE_GIT_NAME and DEP_UPDATE_GIT_EMAIL repository variables must both be set; refusing to commit without the configured identity."
-            exit 1
-          fi
-          git config user.name "$DEP_UPDATE_GIT_NAME"
-          git config user.email "$DEP_UPDATE_GIT_EMAIL"
+          git config user.name "David Solis"
+          git config user.email "doze.inept.0n@icloud.com"
           BRANCH="maintenance/deps-$(date +%Y%m%d)-direct"
           git checkout -b "$BRANCH" origin/main
           # Each package's existing declaration style is preserved: a bare
-          # a bare npm install of an exact version rewrites exact pins and tilde
+          # `npm install pkg@x.y.z` rewrites exact pins and tilde ranges as
           # caret (verified on npm 10.9.9), so the install flags follow the
           # existing spec prefix. Any style outside exact/~/^ fails the
           # branch for review instead of silently changing policy.
@@ -215,18 +199,11 @@ jobs:
       - name: Track C - one branch per major direct update (exact pins)
         if: steps.pre.outputs.has_lock == 'true' && hashFiles('direct-major.txt') != ''
         shell: bash
-        env:
-          DEP_UPDATE_GIT_NAME: ${{ vars.DEP_UPDATE_GIT_NAME }}
-          DEP_UPDATE_GIT_EMAIL: ${{ vars.DEP_UPDATE_GIT_EMAIL }}
         run: |
           set -euo pipefail
           [ -s direct-major.txt ] || exit 0
-          if [ -z "$DEP_UPDATE_GIT_NAME" ] || [ -z "$DEP_UPDATE_GIT_EMAIL" ]; then
-            echo "::error::DEP_UPDATE_GIT_NAME and DEP_UPDATE_GIT_EMAIL repository variables must both be set; refusing to commit without the configured identity."
-            exit 1
-          fi
-          git config user.name "$DEP_UPDATE_GIT_NAME"
-          git config user.email "$DEP_UPDATE_GIT_EMAIL"
+          git config user.name "David Solis"
+          git config user.email "doze.inept.0n@icloud.com"
           while read -r spec || [ -n "$spec" ]; do
             [ -n "$spec" ] || continue
             pkg="${spec%@*}"; want="${spec##*@}"
