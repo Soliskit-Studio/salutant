@@ -33,8 +33,8 @@ reconcile(requestId) -> Promise<ReconcileResult>
   retries an uncertain send automatically; the reservation stays and
   counts against the budget, and the request is reconciled against the
   provider's send record. The request returns the same generic response
-  without waiting for the send result. The local page does not yet offer
-  a cooldown message or resend control.
+  without waiting for the send result. The local page has a resend
+  control and shows a wait message when a resend is refused.
 - `{ outcome: "failed" }` - the provider refused. The failed send cannot
   produce a proof. A later request follows the approved one-minute resend wait.
 
@@ -56,8 +56,8 @@ to settle uncertain sends without resending.
    The service handles repeats before saving the send reservation.
    This client key is separate from `requestId`, which the service gives
    the adapter for one send. The adapter never sees that request ID twice.
-   The local page supplies no client key yet, so its double-click
-   protection is unproven.
+   The local page sends an `idempotency-key` header with each send and
+   resend, and `tests/sign-in-page.test.js` covers it.
 4. Do not send from a personal mailbox. The adapter adds no tracking: no open pixels, no click tracking, no
    rewritten links.
 

@@ -4,7 +4,7 @@
   "private": true,
   "license": "MIT",
   "type": "module",
-  "description": "Email sign-in proofs: a code to your inbox, a signed proof to the app. Phase 1 is local and mocked, with no real sends, no credentials and no network calls.",
+  "description": "Email sign-in proofs: a code to your inbox, a signed proof to the app. The Phase 1 tests are local and mocked and need no credentials or network.",
   "engines": {
     "node": "26.13.0"
   },

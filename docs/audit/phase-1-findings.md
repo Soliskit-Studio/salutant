@@ -127,7 +127,7 @@ the same cloud check as finding 1's propagation item.
 ## 4. Deleting expired records (R13, R6, E10)
 
 Result: the purge is a housekeeping call that deletes what is eligible
-when it runs. It does not run automatically. Its one-hour figure is an eligibility threshold, not an adopted deadline.
+when it runs. In production an hourly Durable Object alarm in `src/entry.js` runs it, and it is rescheduled even when a run fails. The local service does not run it on its own. Its one-hour figure is an eligibility threshold, not an adopted deadline.
 
 Terms: an idempotency record is a saved note that stops a double-click
 from becoming two requests. A Durable Object is Cloudflare's small
@@ -150,14 +150,15 @@ against the adopted 24-hour deletion deadline, the worst cases are
 hypothetical and approximate: about 25 hours for a challenge (eligible
 at expiry plus one hour, about creation plus 90 minutes by default) and
 about 48 hours for an idempotency record (eligible at creation plus 24
-hours). The pinned production entry source has no purge caller at all,
-so no finite automatic deletion bound is established by that source.
+hours). Resolved December 7, 2026: the production entry now runs the purge from an
+hourly alarm, so the worst cases above are bounded by that schedule.
 Idempotency rows and reservations become eligible exactly at creation
 plus 24 hours; the adopted texts do not state the deadline clock's
 starting event, so that uncertainty stays open, and any threshold
 adjustment is an engineering recommendation under the per-fix route.
-The purge also rewrites every record it keeps: the production store
-writes back every record read through getRef. Reservations hold the
+The purge itself reads with `get` and does not rewrite the records it keeps.
+Only the paths that read through getRef write the record back, such as the
+create path. Reservations hold the
 address hash and were omitted from the list above. Provider recovery terms live in [E10](../evidence-record.md#platform-notes-and-their-evidence-limits):
 under 30-day point-in-time recovery, deletion is not the end of retention.
 The epoch rule (finding 1) is the planned protection for restored data.
@@ -166,11 +167,10 @@ The epoch rule (finding 1) is the planned protection for restored data.
 
 The local service appends events to an in-memory array in
 [src/service.js](../../src/service.js), in the constructor and log method.
-Neither method nor the purge method ages out those entries. The approved
-service-log retention is therefore not implemented by this local
-array. This source check was made October 12, 2026; it is not a cloud result.
-Added November 2, 2026: the in-memory log array is the production log -
-the entry passes no log destination.
+The log method drops entries older than the 14-day retention each time it
+logs an event (checked December 7, 2026). The earlier October 12, 2026
+finding that nothing aged out the entries is resolved. The in-memory log
+array is still the production log: the entry passes no log destination.
 
 ## 5. Codes stay tied to the requesting browser (R2, R8)
 
@@ -226,15 +226,15 @@ identical work.
 
 Source-review finding, November 2, 2026, at the pinned commit.
 
-- In-flight leak: the in-flight entry is cleared only by the recording
-  step. The resend-cooldown response (a plain responder) and any error
-  after the entry is set leave it unresolved, a later same-key request
-  waits on a promise nothing resolves, and the map grows per stuck key.
+- In-flight leak (resolved December 7, 2026): the resend-cooldown refusal
+  is now recorded through `respondAndRecord` in `src/resends.js`, and a
+  request that throws settles its entry in `src/challenges.js`, so a later
+  same-key request no longer waits on an entry nothing resolves.
 - No membership gate: unlisted addresses pass the same checks and are
   recorded identically; membership decides only mail and counters.
 - Idempotency rows are not the main write cost: getRef write-back means
-  each new-challenge request rewrites every stored challenge, and with
-  no purge that set only grows.
+  each new-challenge request rewrites every stored challenge, and the
+  hourly purge now deletes expired challenges, so that set no longer only grows.
 - The key has no length or format check. The 2 KB cap covers the body
   only. A syntactically valid non-object body (for example null) raises
   before recording.
@@ -268,8 +268,9 @@ Source-review finding, November 2, 2026, at the pinned commit.
   (the deploy workflow's state step), though not their values; it
   checks nothing in Durable Object storage.
 - Verification also checks attempts, delivery, and the code and binding
-  hashes. All hashes depend on the HMAC secrets, which a FIRST run
-  regenerates, so after a first run no old challenge can verify.
+  hashes. All hashes depend on the HMAC secrets. The deploy workflow no
+  longer regenerates them on a rerun: when the worker is absent it stops,
+  so no old challenge is invalidated by a rerun.
   Idempotency rows replay unconditionally. Daily and monthly totals
   carry no hash and carry over on either path.
 - "The secrets mechanism preserves omitted secrets" previously rested
@@ -277,11 +278,9 @@ Source-review finding, November 2, 2026, at the pinned commit.
   record (E13) from Cloudflare's wrangler commands reference:
   documentation evidence plus a version-ordering inference, not
   live-executed proof.
-- The riskier FIRST case is a first run against an existing worker: it
-  plants EPOCH from the repository value (possibly lowering a raised
-  epoch) and replaces signing and HMAC secrets. The only guard reads
-  "404 with error 10007" as worker-absent, and the workflow's own
-  comment gives 10007 two meanings.
+- The FIRST case (resolved December 7, 2026): `deploy.yml` now stops when
+  it reads "404 with error 10007" instead of planting EPOCH and new
+  secrets. A first bootstrap is a separate, approved operation.
 - "Automatic" means the path is chosen automatically; runs are started
   by hand (workflow_dispatch only).
 
