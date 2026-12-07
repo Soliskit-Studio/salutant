@@ -341,6 +341,9 @@ jobs:
           - { shard: verification+cleanup, mutate: 'src/verification.js,src/cleanup.js' }
           - { shard: resends+storage, mutate: 'src/resends.js,src/storage.js' }
           - { shard: service+mail-mock+worker, mutate: 'src/service.js,src/mail-mock.js,src/worker.js' }
+          - { shard: do-store, mutate: src/do-store.js }
+          - { shard: entry, mutate: src/entry.js }
+          - { shard: mail-resend, mutate: src/mail-resend.js }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
