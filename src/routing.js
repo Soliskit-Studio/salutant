@@ -8,6 +8,19 @@ import { createChallenge } from './challenges.js'
 import { jwks, verify as verifyChallenge } from './verification.js'
 
 /**
+ * A path segment with a malformed percent escape cannot be decoded. It is kept
+ * as written, so it is an unknown challenge id like any other.
+ * @param {string} segment
+ */
+function challengeIdOf(segment) {
+  try {
+    return decodeURIComponent(segment)
+  } catch {
+    return segment
+  }
+}
+
+/**
  * @param {import('./service.js').SalutantService} service
  * @param {Request} request
  */
@@ -18,7 +31,7 @@ export async function route(service, request) {
   }
   const verify = url.pathname.match(/^\/v1\/challenges\/([^/]+)\/verify$/)
   if (request.method === 'POST' && verify) {
-    return verifyChallenge(service, request, decodeURIComponent(verify[1]))
+    return verifyChallenge(service, request, challengeIdOf(verify[1]))
   }
   if (request.method === 'GET' && url.pathname === '/.well-known/jwks.json') {
     return jwks(service)

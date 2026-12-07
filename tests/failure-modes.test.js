@@ -740,3 +740,18 @@ void test('JSON primitive and array bodies behave like an empty object', async (
     assert.deepEqual(await verify.json(), await emptyVerify.clone().json())
   }
 })
+
+void test('a malformed percent escape in the challenge id gets the generic rejection, not a 500', async () => {
+  const w = await makeWorld()
+  const body = JSON.stringify({ code: '123456', address: OWNER })
+  const unknown = await post(w, '/v1/challenges/does-not-exist/verify', body)
+  const malformed = await post(w, '/v1/challenges/%E0%A4%A/verify', body)
+  assert.equal(malformed.status, unknown.status)
+  assert.equal(malformed.status, 200)
+  assert.deepEqual(await malformed.json(), { error: 'invalid_or_expired_code' })
+  assert.equal(
+    w.logSink.filter((l) => l.event === 'internal_error').length,
+    0,
+    'no internal error is logged'
+  )
+})
