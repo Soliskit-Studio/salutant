@@ -621,6 +621,18 @@ void test('a challenge id with regular expression characters gets the generic re
     assert.equal(res.status, 200, id)
     assert.deepEqual(await res.json(), { error: 'invalid_or_expired_code' }, id)
   }
+  const started = Date.now()
+  const slow = await verifyWithCookie(
+    w,
+    encodeURIComponent('(a+)+'),
+    `sb_${'a'.repeat(30)}=x`
+  )
+  assert.equal(slow.status, 200)
+  assert.deepEqual(await slow.json(), { error: 'invalid_or_expired_code' })
+  assert.ok(
+    Date.now() - started < 1000,
+    'a long cookie name does not backtrack'
+  )
   assert.equal(
     w.logSink.filter((l) => l.event === 'internal_error').length,
     0,
