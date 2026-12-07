@@ -43,7 +43,7 @@ holds provider facts and their sources. The [Salutant Project](https://github.co
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE.md)
 
 ## Contributing
 

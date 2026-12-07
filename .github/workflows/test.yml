@@ -32,6 +32,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Fail on CRLF line endings
+        run: |
+          if git grep -Il "$(printf '\r')"; then
+            echo 'CRLF line endings found in the files above'; exit 1
+          fi
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: package.json
@@ -43,7 +48,7 @@ jobs:
       # come from tools.json so they stay single-source, and the composed
       # name-at-version strings never appear in the tree (logging-hygiene).
       - run: npm i --no-save $(node -p "const t = require('./tests/measurement/tools.json').tools; Object.entries(t).map(([n, v]) => n + '@' + v).join(' ')")
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
       - run: pip install ruff==0.17.4
       - run: ruff check .
       - run: ruff format --check .
