@@ -63,12 +63,15 @@ export async function verify(service, request, challengeId) {
   const address =
     typeof fields.address === 'string' ? fields.address.trim() : ''
   const code = typeof fields.code === 'string' ? fields.code : ''
-  const binding =
-    request.headers
-      .get('cookie')
-      ?.match(
-        new RegExp(`(?:^|;\\s*)sb_${cookieNameFragment(challengeId)}=([^;]+)`)
-      )?.[1] ?? ''
+  const cookiePrefix = `sb_${cookieNameFragment(challengeId)}=`
+  const cookie = (request.headers.get('cookie') ?? '')
+    .split(';')
+    .map((part) => part.trimStart())
+    .find(
+      (part) =>
+        part.startsWith(cookiePrefix) && part.length > cookiePrefix.length
+    )
+  const binding = cookie === undefined ? '' : cookie.slice(cookiePrefix.length)
   const [codeHmac, bindingHmac, addressHash] = await Promise.all([
     service._hmac(
       service._codeKey,

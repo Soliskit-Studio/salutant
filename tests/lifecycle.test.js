@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   makeWorld,
+  SERVICE_ORIGIN,
   makeDOStorage,
   BrowserSession,
   honestSignIn,
@@ -594,4 +595,49 @@ void test('purge deletes only the due records and writes nothing else', async ()
   )
   for (const [k, v] of kept)
     assert.deepEqual(v, before.get(k), `${String(k)} is unchanged`)
+})
+
+/**
+ * @param {Awaited<ReturnType<typeof makeWorld>>} w
+ * @param {string} id
+ * @param {string | null} cookie
+ */
+const verifyWithCookie = (w, id, cookie) =>
+  w.service.fetch(
+    new Request(`${SERVICE_ORIGIN}/v1/challenges/${id}/verify`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        ...(cookie === null ? {} : { cookie })
+      },
+      body: JSON.stringify({ code: '123456', address: OWNER })
+    })
+  )
+
+void test('a challenge id with regular expression characters gets the generic rejection', async () => {
+  const w = await makeWorld()
+  for (const id of ['(', '(a+)+', '.*', '[', 'a|b']) {
+    const res = await verifyWithCookie(w, encodeURIComponent(id), 'x=1')
+    assert.equal(res.status, 200, id)
+    assert.deepEqual(await res.json(), { error: 'invalid_or_expired_code' }, id)
+  }
+  assert.equal(
+    w.logSink.filter((l) => l.event === 'internal_error').length,
+    0,
+    'no internal error is logged'
+  )
+})
+
+void test('a cookie that is missing, empty or for another id is read as no binding', async () => {
+  const w = await makeWorld()
+  for (const cookie of [
+    null,
+    'sb_gone=',
+    'sb_other=abc; x=1',
+    ' sb_gone=abc'
+  ]) {
+    const res = await verifyWithCookie(w, 'gone', cookie)
+    assert.equal(res.status, 200, String(cookie))
+    assert.deepEqual(await res.json(), { error: 'invalid_or_expired_code' })
+  }
 })
