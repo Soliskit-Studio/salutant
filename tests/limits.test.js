@@ -1176,3 +1176,36 @@ void test('twelve starts from one IPv6 /64 hit the per-source limit', async () =
   assert.ok(last, 'a request was made')
   assert.equal(last.status, 429)
 })
+
+void test('a flood from one source stores no more than the limit plus one timestamps', async () => {
+  const w = await makeWorld({
+    config: {
+      requestsPerSourcePerHour: 5,
+      requestsPerAddressPerHour: 1000
+    }
+  })
+  const browser = new BrowserSession(w)
+  /** @type {number[]} */
+  const statuses = []
+  for (let i = 0; i < 300; i++) {
+    const res = await browser.resend({
+      challengeId: `made-up-${String(i)}`,
+      address: OWNER
+    })
+    statuses.push(res.status)
+  }
+  assert.deepEqual(
+    statuses,
+    [
+      ...Array.from({ length: 5 }, () => 200),
+      ...Array.from({ length: 295 }, () => 429)
+    ],
+    'the decisions are the same as with the full list'
+  )
+  const keys = w.store.keysWithPrefix('counter:reqsrc:')
+  assert.equal(keys.length, 1)
+  const record = timestampsRecord(w.store.transact((s) => s.get(keys[0])))
+  const stamps = Reflect.get(record, 'timestamps')
+  assert.ok(Array.isArray(stamps))
+  assert.equal(stamps.length, 6)
+})

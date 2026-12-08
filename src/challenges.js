@@ -215,7 +215,8 @@ async function createChallengeBody(service, request) {
         'reqsrc',
         sourceHash,
         service.config.addressStateTtlMs,
-        now
+        now,
+        service.config.requestsPerSourcePerHour
       ) > service.config.requestsPerSourcePerHour
     )
       return 'rate_limited'
@@ -225,7 +226,8 @@ async function createChallengeBody(service, request) {
         'reqaddr',
         addressHash,
         service.config.addressStateTtlMs,
-        now
+        now,
+        service.config.requestsPerAddressPerHour
       ) > service.config.requestsPerAddressPerHour
     )
       return 'rate_limited'

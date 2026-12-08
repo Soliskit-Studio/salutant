@@ -58,7 +58,8 @@ export async function resend(
         'reqsrc',
         sourceHash,
         service.config.addressStateTtlMs,
-        now
+        now,
+        service.config.requestsPerSourcePerHour
       ) > service.config.requestsPerSourcePerHour
     )
       return 'rate_limited'
@@ -68,7 +69,8 @@ export async function resend(
         'reqaddr',
         addressHash,
         service.config.addressStateTtlMs,
-        now
+        now,
+        service.config.requestsPerAddressPerHour
       ) > service.config.requestsPerAddressPerHour
     )
       return 'rate_limited'
