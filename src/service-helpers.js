@@ -239,9 +239,14 @@ function recentRequests(s, kind, hash, now) {
  * @param {unknown} hash
  * @param {number} ttlMs
  * @param {number} now
+ * @param {number} limit The most requests allowed in the window.
+ * @returns {number} The count in the window, at most limit + 1
  */
-export function bumpRequest(s, kind, hash, ttlMs, now) {
-  const timestamps = recentRequests(s, kind, hash, now)
+export function bumpRequest(s, kind, hash, ttlMs, now, limit) {
+  // Only the newest limit + 1 timestamps are kept: the answer is whether
+  // the count passes the limit, so older ones never change it, and a flood
+  // from one source cannot grow the stored record.
+  const timestamps = recentRequests(s, kind, hash, now).slice(-limit)
   timestamps.push(now)
   s.set(`counter:${kind}:${String(hash)}:rolling`, {
     timestamps,
