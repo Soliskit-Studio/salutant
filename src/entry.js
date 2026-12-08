@@ -24,6 +24,7 @@ import { SalutantStoreDO as StoreDO } from './do-store.js'
 import { ResendMailAdapter } from './mail-resend.js'
 import { createWorker } from './worker.js'
 import { fromBase64Url, recordOf } from './crypto.js'
+import { respond } from './headers.js'
 
 /**
  * @typedef {{ EPOCH: string, RESEND_API_KEY: string,
@@ -87,6 +88,11 @@ export class SalutantStoreDO extends StoreDO {
     this.servicePromise = null
     /** @type {Promise<ReturnType<typeof createWorker>> | null} */
     this.workerPromise = null
+    // The service log lives in the service, which does not exist when
+    // its own build fails, so a failed build leaves its internal_error
+    // here in the service's entry shape (R13).
+    /** @type {Array<{ time: string, event: string, outcome: string, source: string }>} */
+    this.buildLog = []
     // Schedule the hourly purge once per stored object. The alarm lives
     // in the object's own storage; the getAlarm check keeps a wake from
     // overriding the alarm that is about to run (platform guidance).
@@ -100,6 +106,12 @@ export class SalutantStoreDO extends StoreDO {
   service() {
     if (!this.servicePromise) {
       this.servicePromise = buildService(this.store, this.env)
+      // A failed build is not cached: the next request builds again
+      // (a fixed secret takes effect without an object restart).
+      this.servicePromise.catch(() => {
+        this.servicePromise = null
+        this.workerPromise = null
+      })
     }
     return this.servicePromise
   }
@@ -111,7 +123,21 @@ export class SalutantStoreDO extends StoreDO {
         createWorker(service)
       )
     }
-    const worker = await this.workerPromise
+    let worker
+    try {
+      worker = await this.workerPromise
+    } catch {
+      // The build failed (a malformed secret, an empty key): fail
+      // closed with the full header set instead of throwing past the
+      // Worker's routing and the R9 headers.
+      this.buildLog.push({
+        time: new Date().toISOString(),
+        event: 'internal_error',
+        outcome: 'closed',
+        source: 'none'
+      })
+      return respond(500, { error: 'unavailable' })
+    }
     return worker.fetch(request)
   }
 
