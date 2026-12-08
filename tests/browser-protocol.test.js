@@ -297,7 +297,13 @@ void test(
                   headers: Object.fromEntries(
                     Object.entries(req.headers).map(([name, value]) => [
                       name,
-                      String(value)
+                      // The local server stands in for the service, so the
+                      // browser's own origin is the service origin here.
+                      name === 'origin' &&
+                      String(value) ===
+                        `https://localhost:${String(portOf(server))}`
+                        ? SERVICE_ORIGIN
+                        : String(value)
                     ])
                   ),
                   ...(hasBody ? { body: Buffer.concat(chunks) } : {})
@@ -449,7 +455,13 @@ void test(
                   headers: Object.fromEntries(
                     Object.entries(req.headers).map(([name, value]) => [
                       name,
-                      String(value)
+                      // The local server stands in for the service, so the
+                      // browser's own origin is the service origin here.
+                      name === 'origin' &&
+                      String(value) ===
+                        `https://localhost:${String(portOf(server))}`
+                        ? SERVICE_ORIGIN
+                        : String(value)
                     ])
                   ),
                   ...(hasBody ? { body: Buffer.concat(chunks) } : {})
@@ -616,7 +628,13 @@ void test(
                   headers: Object.fromEntries(
                     Object.entries(req.headers).map(([name, value]) => [
                       name,
-                      String(value)
+                      // The local server stands in for the service, so the
+                      // browser's own origin is the service origin here.
+                      name === 'origin' &&
+                      String(value) ===
+                        `https://localhost:${String(portOf(server))}`
+                        ? SERVICE_ORIGIN
+                        : String(value)
                     ])
                   ),
                   ...(hasBody ? { body: Buffer.concat(chunks) } : {})
