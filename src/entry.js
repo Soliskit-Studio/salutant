@@ -147,7 +147,6 @@ export default {
 
 /** @param {unknown} value @returns {Iterable<unknown>} */
 function iterableJson(value) {
-  if (typeof value === 'string') return value
   if (Array.isArray(value)) {
     const rows = /** @type {unknown[]} */ (value)
     return rows
