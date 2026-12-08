@@ -9,7 +9,6 @@ import { MemoryStore } from '../src/storage.js'
 import { SalutantService } from '../src/service.js'
 import { StubApp } from '../src/stub-app.js'
 import { MockMailAdapter } from '../src/mail-mock.js'
-import { generateSigningKeyPair } from '../src/crypto.js'
 import { SERVICE_ORIGIN, APP_ORIGIN, OWNER } from './helpers.js'
 
 void test('MemoryStore can be constructed from a snapshot', () => {
@@ -20,10 +19,6 @@ void test('MemoryStore can be constructed from a snapshot', () => {
 })
 
 void test('SalutantService uses the wall clock when no clock is injected', async () => {
-  const keyPair = await generateSigningKeyPair()
-  const signingKeys = new Map([
-    ['k1', { ...keyPair, status: 'current', notAfterMs: null }]
-  ])
   /** @type {NonNullable<import('../src/service.js').ServiceOptions['logSink']>} */
   const logSink = []
   const service = new SalutantService({
@@ -39,8 +34,6 @@ void test('SalutantService uses the wall clock when no clock is injected', async
     serviceOrigin: SERVICE_ORIGIN,
     codeHmacKeyBytes: globalThis.crypto.getRandomValues(new Uint8Array(32)),
     stateHmacKeyBytes: globalThis.crypto.getRandomValues(new Uint8Array(32)),
-    signingKeys,
-    currentKid: 'k1',
     logSink
   })
   await service.ready()
@@ -59,26 +52,24 @@ void test('StubApp uses the wall clock when no clock is injected', async () => {
   const app = new StubApp({
     origin: APP_ORIGIN,
     serviceOrigin: SERVICE_ORIGIN,
-    fetchJwks: () => Promise.reject(new Error('not needed for this test')),
-    store: appStore,
-    stateHmacKeyBytes: globalThis.crypto.getRandomValues(new Uint8Array(32))
+    redeem: () =>
+      Promise.resolve({ status: 200, body: { sub: OWNER, epoch: 1 } }),
+    store: appStore
   })
-  await app.ready()
+  const start = await app.startSignIn()
   const before = Date.now()
-  const start = await app.startSignIn(null)
+  const result = await app.handleCallback('code', `pre=${start.cookieValue}`)
   const after = Date.now()
-  const pending = appStore.get(`state:${start.stateId}`)
-  assert.ok(pending, 'pending state stored')
+  assert.equal(result.status, 200)
+  const [key] = appStore.keysWithPrefix('session:')
+  const session = appStore.get(key)
   assert.ok(
-    typeof pending === 'object' &&
-      'createdAtMs' in pending &&
-      typeof pending.createdAtMs === 'number',
-    'the pending state records a numeric createdAtMs'
+    typeof session === 'object' &&
+      session !== null &&
+      'createdAtMs' in session &&
+      typeof session.createdAtMs === 'number'
   )
-  assert.ok(
-    pending.createdAtMs >= before && pending.createdAtMs <= after,
-    `createdAtMs ${String(pending.createdAtMs)} not between ${String(before)} and ${String(after)}`
-  )
+  assert.ok(session.createdAtMs >= before && session.createdAtMs <= after)
 })
 
 // The entries of a snapshot, decoded the way parseSnapshot in src/storage.js

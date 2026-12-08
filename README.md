@@ -1,11 +1,11 @@
 # Salutant
 
-Email sign-in: a code to the inbox, a signed proof to the app.
+Email sign-in: a code to the inbox, a short single-use code to the app.
 
-Salutant proves control of an email address and gives the app a short-lived,
-signed proof. The person
-requests a code and enters it in the same browser. The app checks the proof
-before completing sign-in. Salutant does not manage the app's account or session.
+Salutant proves control of an email address and gives the browser a short,
+single-use code for the app. The person requests a code and enters it in the
+same browser. The app redeems the code with Salutant, using a secret only it
+holds, before completing sign-in. Salutant does not manage the app's account or session.
 
 This repo holds Phase 1: a local prototype that replaces outside services
 with stand-ins. The tests run on any machine with Node.js 26.13.0 and need
@@ -23,7 +23,7 @@ sends, and account setup each need their own go-ahead.
 - `docs/mail/` describes the mock mail adapter.
 - `docs/audit/` records the Phase 1 findings, twelve in all. The first six are:
   restoring saved data safely, getting the sign-in result to the app,
-  refreshing signing keys, deleting old records, tying a code to one
+  the short code and the epoch, deleting old records, tying a code to one
   browser, and timing and processor time.
 - `src/` holds the mock service and the stub app.
 - `tests/` holds the test suite, named by requirement.

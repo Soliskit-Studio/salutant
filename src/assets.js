@@ -38,10 +38,10 @@ export const PAGE_HTML = `<!doctype html>
 
 // Stage 1 posts the address to the service, which mails a code and sets
 // a host-only SameSite=Strict cookie binding the challenge to this
-// browser. Stage 2 checks the code and carries the signed proof to the
-// app through a bounded exchange. The proof travels only in a request
-// body, never in a URL, and the final navigation carries no token at
-// all.
+// browser. Stage 2 checks the code and, when it is right, carries the
+// browser to the app's callback with the short single-use code the
+// service returns. The code is useless without the secret the app kept
+// in its own cookie when it started the sign-in.
 export const PAGE_JS = `(() => {
   const params = new URLSearchParams(location.search);
   const appOrigin = params.get('app') || '';
@@ -144,17 +144,7 @@ export const PAGE_JS = `(() => {
         message.textContent = 'That code did not work. Check it and try again.';
         return;
       }
-      const exchange = await fetch(data.callbackUrl, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ proof: data.proof, state: data.state }),
-      });
-      if (!exchange.ok) {
-        message.textContent = 'Sign-in failed. Please start again.';
-        return;
-      }
-      const done = await exchange.json();
-      location.assign(done.completeUrl);
+      location.assign(data.callbackUrl + '?code=' + encodeURIComponent(data.code));
     } catch {
       message.textContent = 'Something went wrong. Please try again.';
     } finally {

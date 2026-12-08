@@ -77,7 +77,7 @@ void test('requests per source per hour: the eleventh is limited, same for both 
     }
   })
   const browser = new BrowserSession(w)
-  const start = await w.app.startSignIn(null)
+  const start = await w.app.startSignIn()
   let last
   for (let i = 0; i < 11; i++) {
     last = await browser.postChallenge({
@@ -94,7 +94,7 @@ void test('requests per source per hour: the eleventh is limited, same for both 
 void test('requests per address per hour: the eleventh for one address is limited', async () => {
   const w = await makeWorld({ config: { sendsPerAddressPer30Minutes: 1000 } })
   const browser = new BrowserSession(w)
-  const start = await w.app.startSignIn(null)
+  const start = await w.app.startSignIn()
   let last
   for (let i = 0; i < 11; i++) {
     last = await browser.postChallenge({
@@ -113,7 +113,7 @@ void test('sends per address per 30 minutes: the fourth request is refused indis
   })
   const browser = new BrowserSession(w)
   for (let i = 0; i < 3; i++) {
-    const start = await w.app.startSignIn(null)
+    const start = await w.app.startSignIn()
     const res = await browser.postChallenge({
       address: OWNER,
       stateId: start.stateId,
@@ -122,7 +122,7 @@ void test('sends per address per 30 minutes: the fourth request is refused indis
     assert.equal(res.status, 200)
     w.advance(61_000)
   }
-  const start = await w.app.startSignIn(null)
+  const start = await w.app.startSignIn()
   const res = await browser.postChallenge({
     address: OWNER,
     stateId: start.stateId,
@@ -145,7 +145,7 @@ void test('an unlisted address and an over-budget listed address return the same
   })
   // Spend the listed address's 30-minute send budget.
   for (let i = 0; i < 3; i++) {
-    const start = await w.app.startSignIn(null)
+    const start = await w.app.startSignIn()
     await new BrowserSession(w).postChallenge({
       address: OWNER,
       stateId: start.stateId,
@@ -158,7 +158,7 @@ void test('an unlisted address and an over-budget listed address return the same
    * @param {string} ip
    */
   const probe = async (address, ip) => {
-    const start = await w.app.startSignIn(null)
+    const start = await w.app.startSignIn()
     const res = await new BrowserSession(w).postChallenge({
       address,
       stateId: start.stateId,
@@ -200,7 +200,7 @@ void test('oversize bodies are refused', async () => {
 void test('the source address comes from the trusted header, never a client-supplied one', async () => {
   const w = await makeWorld()
   const browser = new BrowserSession(w)
-  const start = await w.app.startSignIn(null)
+  const start = await w.app.startSignIn()
   await browser.postChallenge({
     address: OWNER,
     stateId: start.stateId,
@@ -220,7 +220,7 @@ void test('the source address comes from the trusted header, never a client-supp
 void test('address-linked state expires within 24 hours; the monthly count does not', async () => {
   const w = await makeWorld()
   const browser = new BrowserSession(w)
-  const start = await w.app.startSignIn(null)
+  const start = await w.app.startSignIn()
   await browser.postChallenge({ address: OWNER, stateId: start.stateId })
   const now = w.getNow()
   for (const k of w.store.keysWithPrefix('counter:reqaddr:')) {
@@ -283,8 +283,8 @@ void test('R8 attack, honest owner path: slot-filling delays the owner, and the 
   const ownerBrowser = new BrowserSession(w)
   const attackBrowser = new BrowserSession(w)
   // The attacker knows the owner's address and fills both slots.
-  const s1 = await w.app.startSignIn(null)
-  const s2 = await w.app.startSignIn(null)
+  const s1 = await w.app.startSignIn()
+  const s2 = await w.app.startSignIn()
   await attackBrowser.postChallenge({
     address: OWNER,
     stateId: s1.stateId,
@@ -302,7 +302,7 @@ void test('R8 attack, honest owner path: slot-filling delays the owner, and the 
     'the real code still goes to the owner'
   )
   // The owner's new request is refused (same generic message, no mail).
-  const s3 = await w.app.startSignIn(null)
+  const s3 = await w.app.startSignIn()
   const refused = await ownerBrowser.postChallenge({
     address: OWNER,
     stateId: s3.stateId,
@@ -345,21 +345,21 @@ void test('R8 attack, honest owner path: slot-filling delays the owner, and the 
   /** @type {unknown} */
   const attackerBody = await attackerTry.json()
   assert.ok(
-    isRecord(attackerBody) && attackerBody.proof,
+    isRecord(attackerBody) && attackerBody.code,
     'the code itself was never invalidated'
   )
   // The delay ends when the attacker's challenges expire: the owner's
   // own challenge then completes end to end from the owner's browser.
   w.advance(30 * 60_000 + 1)
   const r = await honestSignIn(w, { browser: ownerBrowser })
-  assert.ok(r.verified.proof, 'the owner signs in once slots free')
+  assert.ok(r.verified.code, 'the owner signs in once slots free')
   assert.ok(r.complete)
   assert.equal(r.complete.status, 200)
 })
 
 void test('10 concurrent creates cannot exceed the active-challenge cap', async () => {
   const w = await makeWorld()
-  const start = await w.app.startSignIn(null)
+  const start = await w.app.startSignIn()
   await Promise.all(
     Array.from({ length: 10 }, (_, i) =>
       new BrowserSession(w).postChallenge({
@@ -386,7 +386,7 @@ void test('10 concurrent creates cannot exceed the 30-minute send budget', async
   const w = await makeWorld({
     config: { requestsPerAddressPerHour: 1000, activeChallengesPerAddress: 100 }
   })
-  const start = await w.app.startSignIn(null)
+  const start = await w.app.startSignIn()
   await Promise.all(
     Array.from({ length: 10 }, (_, i) =>
       new BrowserSession(w).postChallenge({
@@ -419,7 +419,7 @@ void test('10 concurrent creates cannot exceed the 30-minute send budget', async
 void test('10 concurrent resends after the cooldown produce exactly one resend', async () => {
   const w = await makeWorld()
   const browser = new BrowserSession(w)
-  const start = await w.app.startSignIn(null)
+  const start = await w.app.startSignIn()
   const created = await readCreated(
     await browser.postChallenge({ address: OWNER, stateId: start.stateId })
   )
@@ -441,8 +441,8 @@ void test('every refusal is identical for every address class, whatever limit fi
   const w = await makeWorld({ config: { sendsPerDay: 2 } })
   const browser = new BrowserSession(w)
   // Fill the owner's two slots and exhaust the daily budget.
-  const s1 = await w.app.startSignIn(null)
-  const s2 = await w.app.startSignIn(null)
+  const s1 = await w.app.startSignIn()
+  const s2 = await w.app.startSignIn()
   await browser.postChallenge({
     address: OWNER,
     stateId: s1.stateId,
@@ -462,7 +462,7 @@ void test('every refusal is identical for every address class, whatever limit fi
    * @param {string} ip
    */
   const probe = async (address, ip) => {
-    const start = await w.app.startSignIn(null)
+    const start = await w.app.startSignIn()
     const res = await new BrowserSession(w).postChallenge({
       address,
       stateId: start.stateId,
@@ -490,7 +490,7 @@ void test('an over-hourly-budget listed address gets the same cookie shape as an
     config: { requestsPerAddressPerHour: 1000, activeChallengesPerAddress: 100 }
   })
   for (let i = 0; i < 3; i++) {
-    const start = await w.app.startSignIn(null)
+    const start = await w.app.startSignIn()
     await new BrowserSession(w).postChallenge({
       address: OWNER,
       stateId: start.stateId,
@@ -503,7 +503,7 @@ void test('an over-hourly-budget listed address gets the same cookie shape as an
    * @param {string} ip
    */
   const probe = async (address, ip) => {
-    const start = await w.app.startSignIn(null)
+    const start = await w.app.startSignIn()
     const res = await new BrowserSession(w).postChallenge({
       address,
       stateId: start.stateId,
@@ -526,7 +526,7 @@ void test('an over-hourly-budget listed address gets the same cookie shape as an
 
 void test('resend budget refusals are identical for listed and unlisted addresses', async () => {
   const w = await makeWorld()
-  const start = await w.app.startSignIn(null)
+  const start = await w.app.startSignIn()
   const listedBrowser = new BrowserSession(w)
   const unlistedBrowser = new BrowserSession(w)
   const lc = await readCreated(
@@ -579,7 +579,7 @@ void test('resend budget refusals are identical for listed and unlisted addresse
 
 void test('resend budget refusal with sendsPerAddressPer30Minutes=1 matches the unlisted response', async () => {
   const w = await makeWorld({ config: { sendsPerAddressPer30Minutes: 1 } })
-  const start = await w.app.startSignIn(null)
+  const start = await w.app.startSignIn()
   const listedBrowser = new BrowserSession(w)
   const unlistedBrowser = new BrowserSession(w)
   const lc = await readCreated(
@@ -618,7 +618,7 @@ void test('resend budget refusal with sendsPerAddressPer30Minutes=1 matches the 
 
 void test('after a withheld resend, an immediate retry meets the same cooldown for both classes', async () => {
   const w = await makeWorld()
-  const start = await w.app.startSignIn(null)
+  const start = await w.app.startSignIn()
   const listedBrowser = new BrowserSession(w)
   const unlistedBrowser = new BrowserSession(w)
   const lc = await readCreated(
@@ -671,7 +671,7 @@ void test('withheld resends move the cooldown clock under tight budgets (30-minu
     { sendsPerMonth: 1 }
   ]) {
     const w = await makeWorld({ config })
-    const start = await w.app.startSignIn(null)
+    const start = await w.app.startSignIn()
     const listedBrowser = new BrowserSession(w)
     const unlistedBrowser = new BrowserSession(w)
     const lc = await readCreated(
@@ -882,7 +882,7 @@ void test('default code works just before 30 minutes but expires at the boundary
       })
     ).json()
     assert.ok(isRecord(result))
-    if (elapsed < HALF_HOUR) assert.ok(result.proof)
+    if (elapsed < HALF_HOUR) assert.ok(result.code)
     else assert.deepEqual(result, { error: 'invalid_or_expired_code' })
   }
 })
@@ -1026,7 +1026,7 @@ void test('resends count toward the per-source hourly request limit, including m
   assert.deepEqual(await eleventh.json(), { error: 'rate_limited' })
   // The counter is shared with challenge creation: a fresh challenge
   // from the same source is the twelfth request and is limited too.
-  const start = await w.app.startSignIn(null)
+  const start = await w.app.startSignIn()
   const challenge = await browser.postChallenge({
     address: OWNER,
     stateId: start.stateId
@@ -1060,7 +1060,7 @@ void test('resends count toward the per-address hourly request limit, shared wit
   assert.equal(eleventh.status, 429)
   assert.deepEqual(await eleventh.json(), { error: 'rate_limited' })
   // A fresh challenge for the same address shares the counter.
-  const start = await w.app.startSignIn(null)
+  const start = await w.app.startSignIn()
   const challenge = await browser.postChallenge({
     address: OWNER,
     stateId: start.stateId
@@ -1118,7 +1118,7 @@ void test('source keys: one IPv6 /64 shares a source, a mapped IPv4 address shar
 void test('twelve starts from one IPv6 /64 hit the per-source limit', async () => {
   const w = await makeWorld({ config: { sendsPerAddressPer30Minutes: 1000 } })
   const browser = new BrowserSession(w)
-  const start = await w.app.startSignIn(null)
+  const start = await w.app.startSignIn()
   let last
   for (let i = 1; i <= 11; i++) {
     last = await browser.postChallenge({

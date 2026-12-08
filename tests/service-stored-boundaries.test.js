@@ -64,7 +64,7 @@ function create(w, key = null) {
 async function createdWorld() {
   const w = await makeWorld()
   const browser = new BrowserSession(w)
-  const start = await w.app.startSignIn(null)
+  const start = await w.app.startSignIn()
   const response = await browser.postChallenge({
     address: OWNER,
     stateId: start.stateId
@@ -146,7 +146,7 @@ void test('malformed additive operands close counter requests and stop purge at 
   for (const [prefix, field] of [
     ['challenge', 'expiresAtMs'],
     ['reservation', 'createdAtMs'],
-    ['issuance', 'expiresAtMs'],
+    ['redeem', 'expiresAtMs'],
     ['idem', 'createdAtMs']
   ]) {
     for (const operand of [{}, []]) {
@@ -346,20 +346,4 @@ void test('apps remain unchecked until the original route use; some skips sparse
     ).status,
     400
   )
-})
-
-void test('a missing current signing key fails at proof signing after consumption without recording issuance [R5]', async () => {
-  const { w, browser, created } = await createdWorld()
-  w.service.signingKeys.delete(w.service.currentKid)
-  const response = await browser.verify({
-    challengeId: created.challengeId,
-    code: w.mailer.lastCode(),
-    address: OWNER
-  })
-  assert.equal(response.status, 500)
-  assert.equal(
-    challengeRecord(w.store.get(`challenge:${created.challengeId}`)).state,
-    'consumed'
-  )
-  assert.deepEqual(w.store.keysWithPrefix('issuance:'), [])
 })

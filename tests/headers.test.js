@@ -43,7 +43,7 @@ function assertHeaderSet(res, label) {
 void test('every route type carries the full header set', async () => {
   const w = await makeWorld()
   const browser = new BrowserSession(w)
-  const start = await w.app.startSignIn(null)
+  const start = await w.app.startSignIn()
   const routes = {
     'GET / (known app)': await browser.getPage(APP_ORIGIN, start.stateId),
     'GET / (unknown app)': await browser.getPage(
@@ -65,13 +65,13 @@ void test('every route type carries the full header set', async () => {
       code: '000000',
       address: OWNER
     }),
-    'GET jwks': await w.service.fetch(
-      new Request('https://salutant.example.test/.well-known/jwks.json')
+    'GET epoch': await w.service.fetch(
+      new Request('https://salutant.example.test/v1/epoch')
     ),
     404: await w.worker.fetch(new Request('https://salutant.example.test/nope'))
   }
   for (const [label, res] of Object.entries(routes)) assertHeaderSet(res, label)
-  // no-store on sign-in and proof responses
+  // no-store on sign-in responses
   assert.equal(
     routes['POST /v1/challenges'].headers.get('cache-control'),
     'no-store'
@@ -82,21 +82,19 @@ void test('every route type carries the full header set', async () => {
   )
   // the key endpoint may be cached for 5 minutes, not longer
   assert.equal(
-    routes['GET jwks'].headers.get('cache-control'),
+    routes['GET epoch'].headers.get('cache-control'),
     'public, max-age=300'
   )
 })
 
-void test('a proof response carries no-store and the page limits connect-src to the one exact origin', async () => {
+void test('a verify response carries no-store and the page may call only the service itself', async () => {
   const w = await makeWorld()
   const r = await honestSignIn(w)
   assert.equal(r.verify.headers.get('cache-control'), 'no-store')
   const csp = r.page.headers.get('content-security-policy')
   assert.ok(csp !== null, 'page response has no content-security-policy header')
-  assert.ok(
-    csp.includes(`connect-src 'self' ${APP_ORIGIN}`),
-    'connect-src is exact'
-  )
+  assert.ok(csp.includes("connect-src 'self'"), 'only the service itself')
+  assert.ok(!csp.includes(APP_ORIGIN), 'the app origin is not in the policy')
   assert.ok(csp.includes("form-action 'none'"), 'no form posting')
   const unknown = await r.browser.getPage(
     'https://app.example.test.evil.test',
@@ -128,14 +126,6 @@ void test('the policy header has exactly the documented directives, semicolon se
     parse(securityHeaders()).sort(),
     [...documented, "connect-src 'self'", "form-action 'none'"].sort()
   )
-  assert.deepEqual(
-    parse(securityHeaders({ connectOrigin: APP_ORIGIN })).sort(),
-    [
-      ...documented,
-      `connect-src 'self' ${APP_ORIGIN}`,
-      "form-action 'none'"
-    ].sort()
-  )
 })
 
 void test('respond: objects become JSON with a JSON content type, text and empty bodies pass through unchanged', async () => {
@@ -161,7 +151,7 @@ void test('respond: objects become JSON with a JSON content type, text and empty
 void test('the page, script and style are real content with the right types', async () => {
   const w = await makeWorld()
   const browser = new BrowserSession(w)
-  const start = await w.app.startSignIn(null)
+  const start = await w.app.startSignIn()
   const page = await browser.getPage(APP_ORIGIN, start.stateId)
   const html = await page.text()
   assert.ok(html.startsWith('<!doctype html>'), 'page is an HTML document')
@@ -211,7 +201,7 @@ void test('the page routes answer only their own path and method, with the right
     'text/css; charset=utf-8'
   )
 
-  const start = await w.app.startSignIn(null)
+  const start = await w.app.startSignIn()
   const page = await new BrowserSession(w).getPage(APP_ORIGIN, start.stateId)
   assert.equal(page.status, 200)
   assert.equal(page.headers.get('content-type'), 'text/html; charset=utf-8')
@@ -240,5 +230,5 @@ void test('the page routes answer only their own path and method, with the right
     404,
     'GET verify'
   )
-  assert.equal((await post('/.well-known/jwks.json')).status, 404, 'POST jwks')
+  assert.equal((await post('/v1/epoch')).status, 404, 'POST epoch')
 })

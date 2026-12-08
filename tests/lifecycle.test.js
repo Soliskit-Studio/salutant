@@ -18,7 +18,7 @@ void test('a correct, unexpired, unused code succeeds exactly once', async () =>
   const w = await makeWorld()
   const r = await honestSignIn(w)
   assert.equal(r.verify.status, 200)
-  assert.ok(r.verified.proof, 'proof issued')
+  assert.ok(r.verified.code, 'proof issued')
   // Any later use fails (replayed code).
   const again = await r.browser.verify({
     challengeId: r.created.challengeId,
@@ -31,7 +31,7 @@ void test('a correct, unexpired, unused code succeeds exactly once', async () =>
 void test('a wrong code gives one generic error and counts a try', async () => {
   const w = await makeWorld()
   const browser = new BrowserSession(w)
-  const start = await w.app.startSignIn(null)
+  const start = await w.app.startSignIn()
   const created = await readCreated(
     await browser.postChallenge({ address: OWNER, stateId: start.stateId })
   )
@@ -65,7 +65,7 @@ function codeOf(message) {
 void test('an expired code fails', async () => {
   const w = await makeWorld()
   const browser = new BrowserSession(w)
-  const start = await w.app.startSignIn(null)
+  const start = await w.app.startSignIn()
   const created = await readCreated(
     await browser.postChallenge({ address: OWNER, stateId: start.stateId })
   )
@@ -83,7 +83,7 @@ void test('an expired code fails', async () => {
 void test('three wrong tries end the challenge; a correct fourth try fails', async () => {
   const w = await makeWorld()
   const browser = new BrowserSession(w)
-  const start = await w.app.startSignIn(null)
+  const start = await w.app.startSignIn()
   const created = await readCreated(
     await browser.postChallenge({ address: OWNER, stateId: start.stateId })
   )
@@ -113,7 +113,7 @@ void test('three wrong tries end the challenge; a correct fourth try fails', asy
 void test('a correct third try still succeeds after two wrong tries', async () => {
   const w = await makeWorld()
   const browser = new BrowserSession(w)
-  const start = await w.app.startSignIn(null)
+  const start = await w.app.startSignIn()
   const created = await readCreated(
     await browser.postChallenge({ address: OWNER, stateId: start.stateId })
   )
@@ -140,7 +140,7 @@ void test('a correct third try still succeeds after two wrong tries', async () =
   /** @type {unknown} */
   const body = await third.json()
   assert.ok(
-    isRecord(body) && body.proof,
+    isRecord(body) && body.code,
     'the correct code on the third try must issue a proof'
   )
 })
@@ -148,7 +148,7 @@ void test('a correct third try still succeeds after two wrong tries', async () =
 void test('many simultaneous submits of one correct code give exactly one success', async () => {
   const w = await makeWorld()
   const browser = new BrowserSession(w)
-  const start = await w.app.startSignIn(null)
+  const start = await w.app.startSignIn()
   const created = await readCreated(
     await browser.postChallenge({ address: OWNER, stateId: start.stateId })
   )
@@ -167,7 +167,7 @@ void test('many simultaneous submits of one correct code give exactly one succes
   )
   const proofs = results.filter((r) => {
     assert.ok(isRecord(r))
-    return Boolean(r.proof)
+    return Boolean(r.code)
   })
   assert.equal(
     proofs.length,
@@ -180,8 +180,8 @@ void test('a resend gives the challenge a new code and kills only its earlier co
   const w = await makeWorld()
   const browserA = new BrowserSession(w)
   const browserB = new BrowserSession(w)
-  const startA = await w.app.startSignIn(null)
-  const startB = await w.app.startSignIn(null)
+  const startA = await w.app.startSignIn()
+  const startB = await w.app.startSignIn()
   const a = await readCreated(
     await browserA.postChallenge({ address: OWNER, stateId: startA.stateId })
   )
@@ -213,13 +213,13 @@ void test('a resend gives the challenge a new code and kills only its earlier co
   })
   /** @type {unknown} */
   const bTryBody = await bTry.json()
-  assert.ok(isRecord(bTryBody) && bTryBody.proof, 'separate challenge coexists')
+  assert.ok(isRecord(bTryBody) && bTryBody.code, 'separate challenge coexists')
 })
 
 void test('a resend before the cooldown is refused', async () => {
   const w = await makeWorld()
   const browser = new BrowserSession(w)
-  const start = await w.app.startSignIn(null)
+  const start = await w.app.startSignIn()
   const created = await readCreated(
     await browser.postChallenge({ address: OWNER, stateId: start.stateId })
   )
@@ -234,8 +234,8 @@ void test('a resend before the cooldown is refused', async () => {
 void test('codes bind to their challenge: a code from one fails on another', async () => {
   const w = await makeWorld()
   const browser = new BrowserSession(w)
-  const s1 = await w.app.startSignIn(null)
-  const s2 = await w.app.startSignIn(null)
+  const s1 = await w.app.startSignIn()
+  const s2 = await w.app.startSignIn()
   const c1 = await readCreated(
     await browser.postChallenge({ address: OWNER, stateId: s1.stateId })
   )
@@ -257,7 +257,7 @@ void test('codes bind to their challenge: a code from one fails on another', asy
 void test('codes bind to the browser: verify without the binding cookie fails', async () => {
   const w = await makeWorld()
   const browser = new BrowserSession(w)
-  const start = await w.app.startSignIn(null)
+  const start = await w.app.startSignIn()
   const created = await readCreated(
     await browser.postChallenge({ address: OWNER, stateId: start.stateId })
   )
@@ -278,15 +278,15 @@ void test('codes bind to the browser: verify without the binding cookie fails', 
   })
   /** @type {unknown} */
   const okBody = await ok.json()
-  assert.ok(isRecord(okBody) && okBody.proof)
+  assert.ok(isRecord(okBody) && okBody.code)
 })
 
 void test('at most two active challenges per address; a third is refused with the same message and sends no mail', async () => {
   const w = await makeWorld()
   const browser = new BrowserSession(w)
-  const s1 = await w.app.startSignIn(null)
-  const s2 = await w.app.startSignIn(null)
-  const s3 = await w.app.startSignIn(null)
+  const s1 = await w.app.startSignIn()
+  const s2 = await w.app.startSignIn()
+  const s3 = await w.app.startSignIn()
   const r1 = await readCreated(
     await browser.postChallenge({ address: OWNER, stateId: s1.stateId })
   )
@@ -317,7 +317,7 @@ void test('no plain code or address is stored; purge removes expired challenges'
 void test('idempotency records are purged with the address-state window', async () => {
   const w = await makeWorld()
   const browser = new BrowserSession(w)
-  const start = await w.app.startSignIn(null)
+  const start = await w.app.startSignIn()
   await browser.postChallenge({
     address: OWNER,
     stateId: start.stateId,
@@ -332,7 +332,7 @@ void test('idempotency records are purged with the address-state window', async 
 void test('an unlisted address gets the same response shape and no mail', async () => {
   const w = await makeWorld()
   const browser = new BrowserSession(w)
-  const start = await w.app.startSignIn(null)
+  const start = await w.app.startSignIn()
   const res = await browser.postChallenge({
     address: STRANGER,
     stateId: start.stateId
@@ -372,7 +372,7 @@ void test('a request body that is not valid JSON is refused and sends nothing [R
 void test('a resend that cannot be honored answers like one that can, and sends nothing extra [R3]', async () => {
   const w = await makeWorld()
   const browser = new BrowserSession(w)
-  const start = await w.app.startSignIn(null)
+  const start = await w.app.startSignIn()
   const created = await readCreated(
     await browser.postChallenge({ address: OWNER, stateId: start.stateId })
   )
@@ -424,7 +424,7 @@ void test('a resend that cannot be honored answers like one that can, and sends 
   })
   /** @type {unknown} */
   const usedBody = await used.json()
-  assert.ok(isRecord(usedBody) && usedBody.proof)
+  assert.ok(isRecord(usedBody) && usedBody.code)
   w.advance(61_000)
   const afterUse = await browser.resend({
     challengeId: created.challengeId,
@@ -444,7 +444,7 @@ void test('a resend that cannot be honored answers like one that can, and sends 
 void test('a resend racing a verify of the old code never leaves both codes working', async () => {
   const w = await makeWorld()
   const browser = new BrowserSession(w)
-  const start = await w.app.startSignIn(null)
+  const start = await w.app.startSignIn()
   const created = await readCreated(
     await browser.postChallenge({ address: OWNER, stateId: start.stateId })
   )
@@ -464,7 +464,7 @@ void test('a resend racing a verify of the old code never leaves both codes work
   /** @type {unknown} */
   const oldTryBody = await oldTry.json()
   assert.ok(isRecord(oldTryBody))
-  const oldWorked = Boolean(oldTryBody.proof)
+  const oldWorked = Boolean(oldTryBody.code)
   let newWorked = false
   if (w.mailer.outbox.length > sentBefore) {
     const newCode = w.mailer.lastCode()
@@ -477,7 +477,7 @@ void test('a resend racing a verify of the old code never leaves both codes work
     /** @type {unknown} */
     const newTryBody = await newTry.json()
     assert.ok(isRecord(newTryBody))
-    newWorked = Boolean(newTryBody.proof)
+    newWorked = Boolean(newTryBody.code)
   }
   assert.ok(
     !(oldWorked && newWorked),
@@ -491,7 +491,7 @@ const HOUR = 3_600_000
 async function seededForPurge(worldOptions) {
   const w = await makeWorld(worldOptions)
   const browser = new BrowserSession(w)
-  const start = await w.app.startSignIn(null)
+  const start = await w.app.startSignIn()
   const t0 = w.getNow()
   const create = await browser.postChallenge({
     address: OWNER,
@@ -509,14 +509,14 @@ async function seededForPurge(worldOptions) {
   })
   /** @type {unknown} */
   const verifyBody = await verify.json()
-  assert.ok(isRecord(verifyBody) && verifyBody.proof, 'proof issued')
+  assert.ok(isRecord(verifyBody) && verifyBody.code, 'proof issued')
   return { w, t0, tv }
 }
 
 /** @type {Array<[string, (t: Awaited<ReturnType<typeof seededForPurge>>) => number]>} */
 const PURGE_DEADLINES = [
   ['challenge:', (t) => t.t0 + 30 * 60_000 + HOUR],
-  ['issuance:', (t) => t.tv + 300_000 + HOUR],
+  ['redeem:', (t) => t.tv + 60_000 + HOUR],
   ['reservation:', (t) => t.t0 + 24 * HOUR],
   ['idem:', (t) => t.t0 + 24 * HOUR],
   ['counter:reqaddr:', (t) => t.t0 + 24 * HOUR]

@@ -1,14 +1,12 @@
 // Shared test harness. Builds a world: mock service + stub app with
 // injected fakes and a controllable clock. Example addresses and origins
 // only; nothing real is referenced.
-import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
 import { MemoryStore } from '../src/storage.js'
 import { SalutantService } from '../src/service.js'
 import { MockMailAdapter } from '../src/mail-mock.js'
 import { StubApp } from '../src/stub-app.js'
 import { createWorker } from '../src/worker.js'
-import { generateSigningKeyPair } from '../src/crypto.js'
 
 export const SERVICE_ORIGIN = 'https://salutant.example.test'
 export const APP_ORIGIN = 'https://app.example.test'
@@ -107,7 +105,6 @@ export class ControllableEpoch {
  * @property {string[]} [allowlist]
  * @property {NonNullable<ConstructorParameters<typeof MockMailAdapter>[0]>['behavior']} [mailerBehavior]
  * @property {NonNullable<ConstructorParameters<typeof SalutantService>[0]>['config']} [config]
- * @property {NonNullable<ConstructorParameters<typeof StubApp>[0]>['config']} [appConfig]
  * @property {(() => S) | undefined} [storeFactory]
  */
 /**
@@ -151,7 +148,6 @@ export async function makeWorld({
   allowlist = [OWNER],
   mailerBehavior = 'accepted',
   config = {},
-  appConfig = {},
   storeFactory = () => new MemoryStore()
 } = {}) {
   let clockNow = now
@@ -160,10 +156,6 @@ export async function makeWorld({
   const appStore = new MemoryStore()
   const mailer = new MockMailAdapter({ behavior: mailerBehavior })
   const epoch = new ControllableEpoch(1)
-  const keyPair = await generateSigningKeyPair()
-  const signingKeys = new Map([
-    ['k1', { ...keyPair, status: 'current', notAfterMs: null }]
-  ])
   /** @type {NonNullable<import("../src/service.js").ServiceOptions["logSink"]>} */
   const logSink = []
   const service = new SalutantService({
@@ -175,8 +167,6 @@ export async function makeWorld({
     serviceOrigin: SERVICE_ORIGIN,
     codeHmacKeyBytes: globalThis.crypto.getRandomValues(new Uint8Array(32)),
     stateHmacKeyBytes: globalThis.crypto.getRandomValues(new Uint8Array(32)),
-    signingKeys,
-    currentKid: 'k1',
     clock,
     logSink,
     config
@@ -186,22 +176,19 @@ export async function makeWorld({
   const app = new StubApp({
     origin: APP_ORIGIN,
     serviceOrigin: SERVICE_ORIGIN,
-    fetchJwks: async () => {
+    redeem: async (request) => {
       const r = await service.fetch(
-        new Request(`${SERVICE_ORIGIN}/.well-known/jwks.json`)
+        new Request(`${SERVICE_ORIGIN}/v1/redeem`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(request)
+        })
       )
-      if (!r.ok) throw new Error('jwks unavailable')
-      /** @type {unknown} */
-      const body = await r.json()
-      assert.ok(isJwksBody(body))
-      return body
+      return { status: r.status, body: await r.json() }
     },
     store: appStore,
-    stateHmacKeyBytes: globalThis.crypto.getRandomValues(new Uint8Array(32)),
-    clock,
-    config: appConfig
+    clock
   })
-  await app.ready()
   return {
     service,
     worker,
@@ -225,7 +212,7 @@ export async function makeWorld({
 }
 
 // A minimal browser: a cookie jar plus the fetch calls the page script
-// would make. Never puts codes, proofs or addresses in URLs.
+// would make. Never puts mail codes or addresses in URLs.
 export class BrowserSession {
   /** @param {Awaited<ReturnType<typeof makeWorld>>} world */
   constructor(world) {
@@ -328,9 +315,9 @@ export class BrowserSession {
   }
 }
 
-/** @typedef {Awaited<ReturnType<StubApp['handleComplete']>>} CompleteResult */
+/** @typedef {Awaited<ReturnType<StubApp['handleCallback']>>} CompleteResult */
 /** @typedef {{ challengeId: string, [field: string]: unknown }} CreatedBody */
-/** @typedef {{ proof: string, state: string, [field: string]: unknown }} VerifiedBody */
+/** @typedef {{ code: string, callbackUrl: string, [field: string]: unknown }} VerifiedBody */
 /**
  * @typedef {object} HonestSignInResult
  * @property {Awaited<ReturnType<StubApp['startSignIn']>>} start
@@ -340,7 +327,6 @@ export class BrowserSession {
  * @property {ReturnType<MockMailAdapter['lastCode']>} code
  * @property {Response} verify
  * @property {VerifiedBody} verified
- * @property {Awaited<ReturnType<StubApp['handleExchange']>> | null} exchange
  * @property {CompleteResult | null} complete
  * @property {BrowserSession} browser
  */
@@ -366,10 +352,10 @@ function isVerifiedBody(body) {
   return (
     typeof body === 'object' &&
     body !== null &&
-    'proof' in body &&
-    typeof body.proof === 'string' &&
-    'state' in body &&
-    typeof body.state === 'string'
+    'code' in body &&
+    typeof body.code === 'string' &&
+    'callbackUrl' in body &&
+    typeof body.callbackUrl === 'string'
   )
 }
 
@@ -389,7 +375,7 @@ export async function readCreated(response) {
 }
 
 /**
- * Reads a body expected to carry string proof and state.
+ * Reads a body expected to carry a string code and callbackUrl.
  * @param {Response} response
  * @returns {Promise<VerifiedBody>}
  */
@@ -397,7 +383,7 @@ export async function readVerified(response) {
   /** @type {unknown} */
   const body = await response.json()
   if (!isVerifiedBody(body)) {
-    throw new TypeError('verify response has no string proof and state')
+    throw new TypeError('verify response has no string code and callbackUrl')
   }
   return body
 }
@@ -408,7 +394,7 @@ export async function honestSignIn(
   world,
   { address = OWNER, browser = new BrowserSession(world), redeem = true } = {}
 ) {
-  const start = await world.app.startSignIn(null)
+  const start = await world.app.startSignIn()
   const page = await browser.getPage(APP_ORIGIN, start.stateId)
   const create = await browser.postChallenge({
     address,
@@ -429,18 +415,15 @@ export async function honestSignIn(
   /** @type {unknown} */
   const verified = await verify.json()
   if (!isVerifiedBody(verified)) {
-    throw new TypeError('verify response has no string proof and state')
+    throw new TypeError('verify response has no string code and callbackUrl')
   }
-  let exchange = null
+  /** @type {CompleteResult | null} */
   let complete = null
-  if (verified.proof && redeem) {
-    exchange = await world.app.handleExchange(
-      { proof: verified.proof, state: verified.state },
-      SERVICE_ORIGIN
+  if (verified.code && redeem) {
+    complete = await world.app.handleCallback(
+      verified.code,
+      `pre=${start.cookieValue}`
     )
-    if (exchange.status === 200) {
-      complete = await world.app.handleComplete(`pre=${start.cookieValue}`)
-    }
   }
   return {
     start,
@@ -450,7 +433,6 @@ export async function honestSignIn(
     code,
     verify,
     verified,
-    exchange,
     complete,
     browser
   }
@@ -468,44 +450,9 @@ export function bodyText(response) {
  * @returns {value is Record<string, unknown>}
  */
 /**
- * The body StubApp's fetchJwks must return: a key list whose keys carry
- * string ids plus the numeric epoch.
- * @param {unknown} body
- * @returns {body is { keys: (JsonWebKey & { kid: string })[]; epoch: number }}
- */
-function isJwksBody(body) {
-  return (
-    isRecord(body) &&
-    Array.isArray(body.keys) &&
-    body.keys.every((key) => isRecord(key) && typeof key.kid === 'string') &&
-    typeof body.epoch === 'number'
-  )
-}
-
-/**
  * @param {unknown} value
  * @returns {value is Record<string, unknown>}
  */
 export function isRecord(value) {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-// The key ids in a key listing. A listing without a keys list, or a key
-// without an id, fails here as an assertion on the list that is returned.
-/** @param {unknown} listing */
-export function keyIds(listing) {
-  assert.ok(
-    typeof listing === 'object' &&
-      listing !== null &&
-      'keys' in listing &&
-      Array.isArray(listing.keys),
-    'the key listing carries a keys list'
-  )
-  return listing.keys.map((key) => {
-    /** @type {unknown} */
-    const item = key
-    if (typeof item !== 'object' || item === null || !('kid' in item))
-      return undefined
-    return item.kid
-  })
 }

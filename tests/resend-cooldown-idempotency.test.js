@@ -54,7 +54,7 @@ for (const [driver, storeFactory] of DRIVERS) {
   void test(`[${driver}] a later duplicate of a cooldown-refused resend replays the refusal`, async () => {
     const w = await makeWorld({ storeFactory })
     const browser = new BrowserSession(w)
-    const start = await w.app.startSignIn(null)
+    const start = await w.app.startSignIn()
     const created = await readCreated(
       await browser.postChallenge({ address: OWNER, stateId: start.stateId })
     )
@@ -91,7 +91,7 @@ for (const [driver, storeFactory] of DRIVERS) {
   void test(`[${driver}] concurrent duplicates of a cooldown-refused resend both receive the refusal`, async () => {
     const w = await makeWorld({ storeFactory })
     const browser = new BrowserSession(w)
-    const start = await w.app.startSignIn(null)
+    const start = await w.app.startSignIn()
     const created = await readCreated(
       await browser.postChallenge({ address: OWNER, stateId: start.stateId })
     )

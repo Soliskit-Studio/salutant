@@ -5,7 +5,11 @@
 
 import { respond } from './headers.js'
 import { createChallenge } from './challenges.js'
-import { jwks, verify as verifyChallenge } from './verification.js'
+import {
+  epochEndpoint,
+  redeem,
+  verify as verifyChallenge
+} from './verification.js'
 
 /**
  * A path segment with a malformed percent escape cannot be decoded. It is kept
@@ -33,8 +37,11 @@ export async function route(service, request) {
   if (request.method === 'POST' && verify) {
     return verifyChallenge(service, request, challengeIdOf(verify[1]))
   }
-  if (request.method === 'GET' && url.pathname === '/.well-known/jwks.json') {
-    return jwks(service)
+  if (request.method === 'POST' && url.pathname === '/v1/redeem') {
+    return redeem(service, request)
+  }
+  if (request.method === 'GET' && url.pathname === '/v1/epoch') {
+    return epochEndpoint(service)
   }
   return respond(404, { error: 'not_found' })
 }

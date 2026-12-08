@@ -11,7 +11,6 @@ import {
   BrowserSession,
   honestSignIn,
   OWNER,
-  ATTACKER,
   SERVICE_ORIGIN,
   APP_ORIGIN,
   readCreated,
@@ -59,14 +58,12 @@ function portOf(server) {
   return address.port
 }
 
-void test('end to end: address, code, proof, exchange, session - with only first-party cookies in play', async () => {
+void test('end to end: address, code, redeem, session - with only first-party cookies in play', async () => {
   const w = await makeWorld()
   const browser = new BrowserSession(w)
   const r = await honestSignIn(w, { browser })
   assert.equal(r.page.status, 200)
-  assert.ok(r.exchange !== null, 'honest sign-in returned no exchange')
-  assert.equal(r.exchange.status, 200)
-  assert.ok(r.complete)
+  assert.ok(r.complete, 'honest sign-in reached the callback')
   assert.equal(r.complete.status, 200)
   assert.equal(r.complete.body.sub, OWNER)
   // Every cookie set anywhere in the flow is first-party and host-only.
@@ -82,6 +79,13 @@ void test('end to end: address, code, proof, exchange, session - with only first
   assert.ok(
     r.complete.setCookie.includes('SameSite=Lax') &&
       !r.complete.setCookie.toLowerCase().includes('domain=')
+  )
+  assert.ok(
+    r.start.setCookie.includes('HttpOnly') &&
+      r.start.setCookie.includes('Secure') &&
+      r.start.setCookie.includes('SameSite=Lax') &&
+      !r.start.setCookie.toLowerCase().includes('domain='),
+    'the app secret cookie is host-only'
   )
 })
 
@@ -104,31 +108,22 @@ void test('wrong and sibling origins are not served and cannot start challenges'
   }
 })
 
-void test('the verify response returns only the registered callback, and completion stays on the app origin', async () => {
+void test('the verify response returns only the registered callback and a short code', async () => {
   const w = await makeWorld()
   const r = await honestSignIn(w)
   assert.equal(r.verified.callbackUrl, `${APP_ORIGIN}/auth/callback`)
-  assert.ok(r.exchange !== null, 'honest sign-in returned no exchange')
-  assert.ok(
-    'completeUrl' in r.exchange.body,
-    'exchange response has no completion URL'
-  )
   assert.equal(
-    r.exchange.body.completeUrl,
-    `${APP_ORIGIN}/auth/complete`,
-    'exactly the registered completion address'
-  )
-  assert.equal(
-    new URL(r.exchange.body.completeUrl).search,
+    new URL(r.verified.callbackUrl).search,
     '',
     'no token in the URL'
   )
+  assert.deepEqual(Object.keys(r.verified).sort(), ['callbackUrl', 'code'])
 })
 
 void test('extra fields naming an outside address do not change the registered callback', async () => {
   const w = await makeWorld()
   const browser = new BrowserSession(w)
-  const start = await w.app.startSignIn(null)
+  const start = await w.app.startSignIn()
   const res = await w.worker.fetch(
     new Request(`${SERVICE_ORIGIN}/v1/challenges`, {
       method: 'POST',
@@ -163,196 +158,56 @@ void test('extra fields naming an outside address do not change the registered c
   )
 })
 
-void test('altered state is rejected at the exchange', async () => {
+void test('the state in the link is a hash of the app secret, never the secret', async () => {
   const w = await makeWorld()
-  const r = await honestSignIn(w, { redeem: false })
-  const state = r.verified.state
-  const alteredState = state.slice(0, -1) + (state.endsWith('Z') ? 'Y' : 'Z')
-  const res = await w.app.handleExchange(
-    { proof: r.verified.proof, state: alteredState },
-    SERVICE_ORIGIN
-  )
-  assert.notEqual(res.status, 200)
-  assert.notEqual(alteredState, state)
+  const start = await w.app.startSignIn()
+  assert.notEqual(start.stateId, start.cookieValue)
+  assert.ok(start.pageUrl.includes(encodeURIComponent(start.stateId)))
+  assert.ok(!start.pageUrl.includes(start.cookieValue))
+  assert.ok(start.setCookie.startsWith(`pre=${start.cookieValue};`))
 })
 
-void test('the exchange answers CORS for the service origin exactly, and nothing else', async () => {
+void test("login CSRF: a link started by the attacker cannot log the victim into the attacker's session", async () => {
   const w = await makeWorld()
-  const r = await honestSignIn(w, { redeem: false })
-  const good = await w.app.handleExchange(
-    { proof: r.verified.proof, state: r.verified.state },
-    SERVICE_ORIGIN
-  )
-  assert.equal(good.acao, SERVICE_ORIGIN)
-  const r2 = await honestSignIn(w, { redeem: false })
-  const bad = await w.app.handleExchange(
-    { proof: r2.verified.proof, state: r2.verified.state },
-    'https://evil.example.test'
-  )
-  assert.equal(bad.status, 403)
-  assert.equal(bad.acao, null)
-})
-
-void test("login CSRF: an attacker-owned state or proof cannot log the victim into the attacker's session", async () => {
-  const w = await makeWorld({ allowlist: [OWNER, ATTACKER] })
-
-  // The attacker completes their own sign-in as far as the exchange:
-  // their verified state is bound to their own pre-auth cookie.
-  const attackerBrowser = new BrowserSession(w)
-  const attack = await honestSignIn(w, {
-    address: ATTACKER,
-    browser: attackerBrowser,
-    redeem: false
-  })
-  const attackExchange = await w.app.handleExchange(
-    { proof: attack.verified.proof, state: attack.verified.state },
-    SERVICE_ORIGIN
-  )
-  assert.equal(attackExchange.status, 200)
-
-  // The victim begins their own sign-in (own browser, own cookie) but
-  // never finishes.
-  const victimStart = await w.app.startSignIn(null)
-
-  // Attack: the victim's browser is lured to the completion URL. It
-  // carries the victim's cookie, which has no verified state, so no
-  // session is created - and certainly not the attacker's.
-  const victimComplete = await w.app.handleComplete(
+  // The attacker starts a sign-in in their own browser, so the secret
+  // cookie is theirs, and sends the victim the page link.
+  const attack = await honestSignIn(w, { redeem: false })
+  // The victim opens the link and verifies their own address's code. The
+  // short code comes back to the victim's browser, which has no matching
+  // secret cookie at the app.
+  const victimStart = await w.app.startSignIn()
+  const victimComplete = await w.app.handleCallback(
+    attack.verified.code,
     `pre=${victimStart.cookieValue}`
   )
   assert.equal(victimComplete.status, 401)
-
-  // Even replaying the attacker's proof+state through the victim's
-  // completion cannot bind: the state was consumed to the attacker's
-  // cookie only, and the proof cannot be redeemed twice.
-  const replayExchange = await w.app.handleExchange(
-    { proof: attack.verified.proof, state: attack.verified.state },
-    SERVICE_ORIGIN
-  )
-  assert.equal(
-    'error' in replayExchange.body ? replayExchange.body.error : undefined,
-    'replayed'
-  )
-  const victimComplete2 = await w.app.handleComplete(
-    `pre=${victimStart.cookieValue}`
-  )
-  assert.equal(victimComplete2.status, 401)
-
-  // Sanity: the attacker's own completion works, proving the block is
-  // the cookie binding, not a broken flow.
-  const ownComplete = await w.app.handleComplete(
+  assert.equal(w.appStore.keysWithPrefix('session:').length, 0, 'no session')
+  // The burned code is dead for the attacker too.
+  const ownComplete = await w.app.handleCallback(
+    attack.verified.code,
     `pre=${attack.start.cookieValue}`
   )
-  assert.equal(ownComplete.status, 200)
-  assert.equal(ownComplete.body.sub, ATTACKER)
+  assert.equal(ownComplete.status, 401)
 })
 
-void test('a verified state expires: the bounded exchange window is 60 seconds', async () => {
+void test('the callback without the secret cookie or the code is refused before any call to the service', async () => {
   const w = await makeWorld()
   const r = await honestSignIn(w, { redeem: false })
-  const ok = await w.app.handleExchange(
-    { proof: r.verified.proof, state: r.verified.state },
-    SERVICE_ORIGIN
-  )
-  assert.equal(ok.status, 200)
-  w.advance(61_000)
-  const late = await w.app.handleComplete(`pre=${r.start.cookieValue}`)
-  assert.equal(late.status, 401, 'stale verified state is not completable')
-})
-
-void test('completion window boundary: 59,999 ms after verification succeeds; 60,000 and 60,001 reject', async () => {
-  /** @type {[number, boolean][]} */
-  const windows = [
-    [59_999, true],
-    [60_000, false],
-    [60_001, false]
-  ]
-  for (const [ms, ok] of windows) {
-    const w = await makeWorld()
-    const r = await honestSignIn(w, { redeem: false })
-    const exchange = await w.app.handleExchange(
-      { proof: r.verified.proof, state: r.verified.state },
-      SERVICE_ORIGIN
-    )
-    assert.equal(exchange.status, 200, 'setup exchange')
-    w.advance(ms)
-    const complete = await w.app.handleComplete(`pre=${r.start.cookieValue}`)
-    assert.equal(complete.status === 200, ok, `completion at +${String(ms)} ms`)
-  }
-})
-
-void test('a second proof cannot re-verify an already-verified state', async () => {
-  // Two challenges share one app state id and both verify. Redeeming
-  // the second proof against the already-verified state is refused as
-  // bad_state: the state binding, not proof freshness, refuses it.
-  const w = await makeWorld()
-  const browser = new BrowserSession(w)
-  const start = await w.app.startSignIn(null)
-  const first = await readCreated(
-    await browser.postChallenge({ address: OWNER, stateId: start.stateId })
-  )
-  const second = await readCreated(
-    await browser.postChallenge({ address: OWNER, stateId: start.stateId })
-  )
-  await w.service.drain()
-  /** @param {number} i */
-  const codeOf = (i) => {
-    const found = w.mailer.outbox[i].text.match(/\b(\d{6})\b/)
-    assert.ok(found, `message ${String(i)} carries a six-digit code`)
-    return found[1]
-  }
-  const v1 = await readVerified(
-    await browser.verify({
-      challengeId: first.challengeId,
-      code: codeOf(0),
-      address: OWNER
-    })
-  )
-  const v2 = await readVerified(
-    await browser.verify({
-      challengeId: second.challengeId,
-      code: codeOf(1),
-      address: OWNER
-    })
-  )
-  assert.ok(v1.proof && v2.proof, 'both proofs issued for the one state')
-  const ok = await w.app.handleExchange(
-    { proof: v1.proof, state: v1.state },
-    SERVICE_ORIGIN
-  )
-  assert.equal(ok.status, 200)
-  const again = await w.app.handleExchange(
-    { proof: v2.proof, state: v2.state },
-    SERVICE_ORIGIN
-  )
-  assert.equal(again.status, 400)
-  assert.equal(
-    'error' in again.body ? again.body.error : undefined,
-    'bad_state'
-  )
-})
-
-void test('completion without the pre-auth cookie is refused even with a verified state waiting', async () => {
-  const w = await makeWorld()
-  const r = await honestSignIn(w, { redeem: false })
-  const exchange = await w.app.handleExchange(
-    { proof: r.verified.proof, state: r.verified.state },
-    SERVICE_ORIGIN
-  )
-  assert.equal(exchange.status, 200, 'setup: a verified state exists')
-  for (const header of [null, 'sess=abcdef']) {
-    const res = await w.app.handleComplete(header)
+  for (const [code, header] of [
+    [r.verified.code, null],
+    [r.verified.code, 'sess=abcdef'],
+    [null, `pre=${r.start.cookieValue}`]
+  ]) {
+    const res = await w.app.handleCallback(code, header)
     assert.equal(res.status, 401)
-    assert.equal(res.body.error, 'no_session')
+    assert.deepEqual(res.body, { error: 'no_session' })
   }
-  // A real pre-auth cookie with no verified sign-in behind it is refused too.
-  const unverified = await w.app.startSignIn(null)
-  const noVerified = await w.app.handleComplete(`pre=${unverified.cookieValue}`)
-  assert.equal(noVerified.status, 401)
-  assert.equal(noVerified.body.error, 'no_verified_signin')
-  // The refused attempts did not consume the waiting state.
-  const stillThere = await w.app.handleComplete(`pre=${r.start.cookieValue}`)
-  assert.equal(stillThere.status, 200)
+  // The refused attempts did not use the code.
+  const ok = await w.app.handleCallback(
+    r.verified.code,
+    `pre=${r.start.cookieValue}`
+  )
+  assert.equal(ok.status, 200)
 })
 
 // Real-browser check. Skipped unless SALUTANT_BROWSER names an engine
@@ -452,9 +307,8 @@ void test(
       await page.route(`${APP_ORIGIN}/**`, (route) =>
         route.fulfill({
           status: 200,
-          contentType: 'application/json',
-          headers: { 'access-control-allow-origin': origin },
-          body: JSON.stringify({ completeUrl: `${origin}/done` })
+          contentType: 'text/html; charset=utf-8',
+          body: '<!doctype html><title>app</title>'
         })
       )
       /** @type {string[]} */
@@ -484,7 +338,7 @@ void test(
         200,
         'verify only succeeds if the cookie came back'
       )
-      await page.waitForURL(`${origin}/done`)
+      await page.waitForURL(`${APP_ORIGIN}/auth/callback?code=*`)
       assert.deepEqual(
         problems.filter((t) => /content security policy/i.test(t)),
         [],
@@ -520,8 +374,9 @@ void test(
   }
 )
 
-// The page shows its own message when the app refuses the final step. The
-// callback is answered with a refusal; the page must say so and stay put.
+// The page shows its own message when the final step is refused: a wrong
+// code, a refused creation and aborted requests each show a generic
+// message, and the page never navigates away.
 void test(
   'real browser: a refused final step shows the sign-in failed message and does not navigate',
   { skip: ENGINE ? false : 'set SALUTANT_BROWSER=webkit or chromium to run' },
@@ -601,33 +456,22 @@ void test(
       browser = await launcher.launch()
       const context = await browser.newContext({ ignoreHTTPSErrors: true })
       const page = await context.newPage()
-      const cors = {
-        'access-control-allow-origin': origin,
-        'access-control-allow-headers': 'content-type'
-      }
-      await page.route(`${APP_ORIGIN}/**`, (route) =>
-        route.request().method() === 'OPTIONS'
-          ? route.fulfill({ status: 204, headers: cors })
-          : route.fulfill({
-              status: 400,
-              contentType: 'application/json',
-              headers: cors,
-              body: JSON.stringify({ error: 'bad_proof' })
-            })
-      )
       const start = `${origin}/?app=${encodeURIComponent(APP_ORIGIN)}&state=${'x'.repeat(24)}`
       await page.goto(start)
       await page.fill('#address', OWNER)
       await page.click('#address-form button')
       await page.waitForSelector('#code-form:not([hidden])')
       await w.service.drain()
-      await page.fill('#code', sentCode(w.mailer))
+      await page.fill('#code', '000000')
       await page.click('#code-form button[type="submit"]')
       await page.waitForFunction(() => {
         const message = document.getElementById('message')
         if (message === null)
           throw new TypeError('the message element is missing')
-        return message.textContent === 'Sign-in failed. Please start again.'
+        return (
+          message.textContent ===
+          'That code did not work. Check it and try again.'
+        )
       })
       assert.equal(page.url(), start, 'the page did not navigate')
       // The page's two network failure paths: an aborted challenge request

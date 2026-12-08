@@ -43,10 +43,9 @@ function staticAsset(text, contentType) {
 }
 
 // The page is only served for a registered app origin (exact match, no
-// wildcards and no sibling origins). The CSP connect-src is limited to
-// the service itself plus that one exact origin, because the page script
-// calls the app's callback. form-action is 'none': the exchange happens
-// in script, never by form post (callback protocol finding).
+// wildcards and no sibling origins). The CSP connect-src is the service
+// itself only: the page script never calls the app. It carries the person
+// to the app's callback with a top-level navigation.
 /**
  * @param {WorkerService} service
  * @param {URL} url
@@ -56,11 +55,7 @@ function codeEntryPage(service, url) {
   const known = configuredApps(service.apps).some(
     (app) => configuredAppOrigin(app) === appOrigin
   )
-  const r = respond(
-    known ? 200 : 400,
-    PAGE_HTML,
-    known ? { connectOrigin: appOrigin } : {}
-  )
+  const r = respond(known ? 200 : 400, PAGE_HTML)
   r.headers.set('content-type', 'text/html; charset=utf-8')
   return r
 }
