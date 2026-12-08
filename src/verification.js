@@ -13,12 +13,15 @@ import {
 } from './crypto.js'
 import {
   addStoredNumber,
+  bump,
   codeHmacMessage,
   configuredAppOrigin,
   configuredApps,
   cookieNameFragment,
+  dayWindow,
   fieldsOf,
   jsonBody,
+  readCounter,
   sourceOf,
   storedFields,
   storedString,
@@ -27,6 +30,14 @@ import {
 } from './service-helpers.js'
 
 const GENERIC_VERIFY_ERROR = 'invalid_or_expired_code'
+
+// The daily wrong-guess count of one address, kept under the keyed hash the
+// challenge holds, so a listed and an unlisted address are counted the same
+// way (R3) and the record is purged with the other address-linked state.
+/** @param {unknown} c a challenge record */
+function wrongKind(c) {
+  return `wrong:${storedString(storedFields(c).addressHash)}`
+}
 
 // POST /v1/challenges/{id}/verify   body: { code, address }
 //
@@ -104,6 +115,13 @@ export async function verify(service, request, challengeId) {
       (app) => configuredAppOrigin(app) === storedFields(c).appOrigin
     )
     if (!appStillConfigured) return { ok: false }
+    // The daily cap: once the address has used its wrong guesses for the
+    // day, every code is refused, right or wrong, and costs no further try.
+    if (
+      readCounter(s, wrongKind(c), dayWindow(now)) >=
+      service.config.wrongGuessesPerDay
+    )
+      return { ok: false }
     if (Number(storedFields(c).attempts) >= service.config.maxAttempts) {
       writeStoredField(c, 'state', 'dead')
       return { ok: false }
@@ -118,6 +136,13 @@ export async function verify(service, request, challengeId) {
         c,
         'attempts',
         addStoredNumber(storedFields(c).attempts, 1)
+      )
+      bump(
+        s,
+        wrongKind(c),
+        dayWindow(now),
+        service.config.addressStateTtlMs,
+        now
       )
       if (Number(storedFields(c).attempts) >= service.config.maxAttempts)
         writeStoredField(c, 'state', 'dead')
@@ -148,6 +173,13 @@ export async function verify(service, request, challengeId) {
         'attempts',
         addStoredNumber(storedFields(c).attempts, 1)
       ) // a wrong try is counted in the same step
+      bump(
+        s,
+        wrongKind(c),
+        dayWindow(now),
+        service.config.addressStateTtlMs,
+        now
+      )
       if (Number(storedFields(c).attempts) >= service.config.maxAttempts)
         writeStoredField(c, 'state', 'dead')
       return { ok: false }

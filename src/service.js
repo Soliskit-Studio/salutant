@@ -29,6 +29,7 @@ export {
 export const DEFAULT_CONFIG = {
   codeTtlMs: 30 * 60_000,
   maxAttempts: 3,
+  wrongGuessesPerDay: 30,
   activeChallengesPerAddress: 2,
   sendsPerAddressPer30Minutes: 3,
   requestsPerAddressPerHour: 10,
