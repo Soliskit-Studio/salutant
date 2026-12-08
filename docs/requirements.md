@@ -93,7 +93,7 @@ This contract covers Milestone 1, First code. The trial is owner-only; estimated
 
 ## Limits and values (R6, R8, R11, R13)
 
-- **Send and request limits** At most three sign-in emails per address per 30 minutes including resends; sign-in mail uses at most 90% of the provider's free allowance; at most 10 sign-in requests per hour per address and per internet address. [E5](evidence-record.md#facts) owns current provider quotas. Local defaults are in [service.js](../src/service.js).
+- **Send and request limits** At most three sign-in emails per address per 30 minutes including resends; sign-in mail uses at most 90% of the provider's free allowance; at most 10 sign-in requests per hour per address and per internet address, where an IPv6 address counts as its /64 prefix and an IPv4-mapped IPv6 address counts as its IPv4 address. [E5](evidence-record.md#facts) owns current provider quotas. Local defaults are in [service.js](../src/service.js).
 
 - **Request body** At most [2 KB].
 - **Source address** Production must read the host's trusted header, never a client-supplied value. The local prototype reads cf-connecting-ip from the supplied Request; cloud trust remains unproven.
