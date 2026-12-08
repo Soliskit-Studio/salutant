@@ -453,7 +453,7 @@ jobs:
           console.log(`OK ${file}: ${boundaries.length} boundaries, ranges contiguous, tail covered, every range has candidate nodes, no mutable node spans`);
           GUARD
       - run: >
-          npx --no-install @stryker-mutator/core run
+          node node_modules/@stryker-mutator/core/bin/stryker.js run
           --ignorePatterns tsconfig.json
           --testRunner command
           --commandRunner.command "exec node --test tests/*.test.js"
