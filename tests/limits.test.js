@@ -1118,7 +1118,7 @@ void test('source keys: one IPv6 /64 shares a source, a mapped IPv4 address shar
 void test('twelve starts from one IPv6 /64 hit the per-source limit', async () => {
   const w = await makeWorld({ config: { sendsPerAddressPer30Minutes: 1000 } })
   const browser = new BrowserSession(w)
-  const start = await w.app.startSignIn(null)
+  const start = await w.app.startSignIn()
   let last
   for (let i = 1; i <= 11; i++) {
     last = await browser.postChallenge({

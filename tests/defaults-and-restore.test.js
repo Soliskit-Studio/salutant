@@ -65,6 +65,7 @@ void test('StubApp uses the wall clock when no clock is injected', async () => {
   const session = appStore.get(key)
   assert.ok(
     typeof session === 'object' &&
+      session !== null &&
       'createdAtMs' in session &&
       typeof session.createdAtMs === 'number'
   )
