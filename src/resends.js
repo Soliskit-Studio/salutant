@@ -28,7 +28,7 @@ import {
  * @param {number} epoch
  * @param {number} now
  * @param {string} sourceHash
- * @param {(status: number, body: Record<string, unknown>, setCookie?: string | null) => Response} respondAndRecord
+ * @param {(status: number, body: Record<string, unknown>, setCookie?: string | null) => Promise<Response>} respondAndRecord
  */
 export async function resend(
   service,

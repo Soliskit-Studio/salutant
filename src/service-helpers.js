@@ -5,7 +5,7 @@
 import { randomId } from './crypto.js'
 
 /**
- * @typedef {{ status: number, body: Record<string, unknown>, setCookie: string | null }} ReplayRecord
+ * @typedef {{ status: number, body: Record<string, unknown>, setCookie?: string | null, sealedCookie?: string | null, createdAtMs?: number }} ReplayRecord
  * @typedef {{ owner: Request, promise: Promise<ReplayRecord>, settle: (recorded: ReplayRecord) => void }} InflightRequest
  */
 
@@ -112,6 +112,19 @@ export function cookieNameFragment(challengeId) {
 // address is the same address. The typed and configured forms fold
 // before any check, hash or storage, so one canonical form flows
 // everywhere.
+// Only UUID shaped keys up to 64 characters are recorded; any other
+// Idempotency-Key is ignored, so a padded or made-up key cannot claim a
+// store row. The start page sends crypto.randomUUID(), so the check
+// costs it nothing.
+/** @param {unknown} key */
+export function isIdemKey(key) {
+  return (
+    typeof key === 'string' &&
+    key.length <= 64 &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(key)
+  )
+}
+
 /** @param {string} address */
 export function foldAddress(address) {
   return address.trim().toLowerCase()
@@ -121,7 +134,7 @@ export function foldAddress(address) {
 // indistinguishable from an acceptance on the wire (R3). The ids name
 // no record and the cookie binds nothing.
 /**
- * @param {(status: number, body: Record<string, unknown>, setCookie?: string | null) => Response} respondAndRecord
+ * @param {(status: number, body: Record<string, unknown>, setCookie?: string | null) => Promise<Response>} respondAndRecord
  */
 export function withheldChallenge(respondAndRecord) {
   const requestId = randomId(16)
