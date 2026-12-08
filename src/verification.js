@@ -126,12 +126,23 @@ export async function verify(service, request, challengeId) {
       writeStoredField(c, 'state', 'dead')
       return { ok: false }
     }
+    // R5: acceptance is not delivery. A challenge whose send failed, was
+    // reconciled absent, or is still in flight holds a code that was never
+    // delivered, so no code can be right.
+    const r = s.getRef(`reservation:${String(storedFields(c).requestId)}`)
+    const delivered =
+      r &&
+      (storedFields(r).outcome === 'accepted' ||
+        storedFields(r).reconciled === 'sent')
     // R3: an unlisted or removed challenge counts every try as wrong,
     // so its life matches a listed challenge's: it dies after the same
-    // number of guesses, and no later step can tell the two apart.
+    // number of guesses, and no later step can tell the two apart. A
+    // listed challenge that was never delivered counts the same way, so
+    // the allowlist and the send state cannot be told apart by how many
+    // tries it takes to die or by what a resend answers afterwards.
     // Membership comes from the live allowlist, not the flag stored at
     // creation, so a removed address stops verifying at once.
-    if (!listedNow) {
+    if (!listedNow || !delivered) {
       writeStoredField(
         c,
         'attempts',
@@ -148,16 +159,6 @@ export async function verify(service, request, challengeId) {
         writeStoredField(c, 'state', 'dead')
       return { ok: false }
     }
-    // R5: acceptance is not delivery. A challenge whose send failed,
-    // was reconciled absent, or is still in flight verifies nothing -
-    // the code it holds was never delivered. This check costs the
-    // request no attempt: only a delivered code can be tried.
-    const r = s.getRef(`reservation:${String(storedFields(c).requestId)}`)
-    const delivered =
-      r &&
-      (storedFields(r).outcome === 'accepted' ||
-        storedFields(r).reconciled === 'sent')
-    if (!delivered) return { ok: false }
     const codeOk = timingSafeEqual(
       fromBase64Url(codeHmac),
       fromBase64Url(storedString(storedFields(c).codeHmac))
