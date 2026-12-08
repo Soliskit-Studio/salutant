@@ -239,3 +239,28 @@ void test('a failing purge still reschedules the alarm', async () => {
     'the alarm is rescheduled despite the failure'
   )
 })
+
+void test('a failed service build answers a closed 500 with the full headers and is not cached', async () => {
+  const env = makeEnv()
+  env.CODE_HMAC_KEY = ''
+  const object = new SalutantStoreDO(makeCtx(), env)
+  for (const path of ['/', '/v1/challenges']) {
+    const res = await object.fetch(
+      new Request(`${SERVICE_ORIGIN}${path}`, { method: 'POST' })
+    )
+    assert.equal(res.status, 500, path)
+    assert.deepEqual(await res.json(), { error: 'unavailable' })
+    assert.ok(
+      headerOf(res, 'content-security-policy').includes("form-action 'none'"),
+      'the R9 headers are set'
+    )
+  }
+  assert.equal(object.buildLog.length, 2)
+  assert.equal(object.buildLog[0].event, 'internal_error')
+  assert.equal(object.buildLog[0].outcome, 'closed')
+  // The rejection is not cached: with the secret fixed, the next
+  // request builds the service and answers normally.
+  env.CODE_HMAC_KEY = makeEnv().CODE_HMAC_KEY
+  const page = await object.fetch(new Request(`${SERVICE_ORIGIN}/app.js`))
+  assert.equal(page.status, 200)
+})
