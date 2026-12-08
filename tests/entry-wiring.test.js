@@ -242,6 +242,7 @@ void test('a failing purge still reschedules the alarm', async () => {
 })
 
 void test('a failed service build answers a closed 500 with the full headers and is not cached', async () => {
+  const spy = mock.method(console, 'log', () => undefined)
   const env = makeEnv()
   env.CODE_HMAC_KEY = ''
   const object = new SalutantStoreDO(makeCtx(), env)
@@ -259,6 +260,16 @@ void test('a failed service build answers a closed 500 with the full headers and
   assert.equal(object.buildLog.length, 2)
   assert.equal(object.buildLog[0].event, 'internal_error')
   assert.equal(object.buildLog[0].outcome, 'closed')
+  // The same entry also goes to the console, in the same shape.
+  assert.equal(spy.mock.callCount(), 2)
+  assert.deepEqual(spy.mock.calls[0].arguments, [object.buildLog[0]])
+  assert.deepEqual(Object.keys(object.buildLog[0]), [
+    'time',
+    'event',
+    'outcome',
+    'source'
+  ])
+  spy.mock.restore()
   // The rejection is not cached: with the secret fixed, the next
   // request builds the service and answers normally.
   env.CODE_HMAC_KEY = makeEnv().CODE_HMAC_KEY

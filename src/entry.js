@@ -106,9 +106,9 @@ export class SalutantStoreDO extends StoreDO {
     this.workerPromise = null
     // The service log lives in the service, which does not exist when
     // its own build fails, so a failed build leaves its internal_error
-    // here in the service's entry shape (R13).
-    /** @type {Array<{ time: string, event: string, outcome: string, source: string }>} */
-    this.buildLog = []
+    // here in the service's entry shape (R13), and the same sink the
+    // service uses also writes it to the console.
+    this.buildLog = new ConsoleLogSink()
     // Schedule the hourly purge once per stored object. The alarm lives
     // in the object's own storage; the getAlarm check keeps a wake from
     // overriding the alarm that is about to run (platform guidance).
