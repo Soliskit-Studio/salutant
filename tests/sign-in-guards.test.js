@@ -9,13 +9,10 @@ import {
   BrowserSession,
   OWNER,
   APP_ORIGIN,
-  SERVICE_ORIGIN,
   readCreated,
   readVerified,
-  keyIds,
   isRecord
 } from './helpers.js'
-import { generateSigningKeyPair } from '../src/crypto.js'
 
 // Narrow a stored sign-in state to an object that carries the members the
 // test reads. Its writer (stub-app.js startSignIn) always writes stateId,
@@ -39,7 +36,7 @@ void test('an epoch value that is not a safe non-negative integer keeps the serv
     const w = await makeWorld()
     w.epoch.value = bad
     const browser = new BrowserSession(w)
-    const start = await w.app.startSignIn(null)
+    const start = await w.app.startSignIn()
     const res = await browser.postChallenge({
       address: OWNER,
       stateId: start.stateId
@@ -58,7 +55,7 @@ void test('an epoch value that is not a safe non-negative integer keeps the serv
 void test('a challenge request with a non-string address is rejected as a bad request', async () => {
   const w = await makeWorld()
   const browser = new BrowserSession(w)
-  const start = await w.app.startSignIn(null)
+  const start = await w.app.startSignIn()
   const res = await browser.postChallenge({
     address: 42,
     stateId: start.stateId
@@ -95,7 +92,7 @@ void test('an uncertain send that the provider did accept reconciles to sent, an
   })
   mailer = w.mailer
   const browser = new BrowserSession(w)
-  const start = await w.app.startSignIn(null)
+  const start = await w.app.startSignIn()
   /** @type {unknown} */
   const created = await (
     await browser.postChallenge({ address: OWNER, stateId: start.stateId })
@@ -131,14 +128,14 @@ void test('an uncertain send that the provider did accept reconciles to sent, an
     address: OWNER
   })
   const verified = await readVerified(verify)
-  assert.ok(verified.proof, 'proof issued for the reconciled send')
+  assert.ok(verified.code, 'code issued for the reconciled send')
   assert.equal(verified.callbackUrl, `${APP_ORIGIN}/auth/callback`)
 })
 
 void test('a zero attempt budget refuses even the right code and kills the challenge on first contact', async () => {
   const w = await makeWorld({ config: { maxAttempts: 0 } })
   const browser = new BrowserSession(w)
-  const start = await w.app.startSignIn(null)
+  const start = await w.app.startSignIn()
   const created = await readCreated(
     await browser.postChallenge({ address: OWNER, stateId: start.stateId })
   )
@@ -165,23 +162,8 @@ void test('a zero attempt budget refuses even the right code and kills the chall
     w.logSink.some((e) => e.event === 'verify' && e.outcome === 'rejected')
   )
   assert.ok(
-    !w.logSink.some((e) => e.event === 'verify' && e.outcome === 'proof_issued')
+    !w.logSink.some((e) => e.event === 'verify' && e.outcome === 'code_issued')
   )
-})
-
-void test('a returning browser keeps its pre-auth cookie: no fresh cookie is set', async () => {
-  const w = await makeWorld()
-  const start = await w.app.startSignIn('returning-cookie-value-0000')
-  assert.equal(start.setCookie, null, 'an existing cookie is never replaced')
-  assert.equal(
-    start.cookieValue,
-    'returning-cookie-value-0000',
-    'the presented cookie binds the state'
-  )
-  const pending = w.appStore.get(`state:${start.stateId}`)
-  assert.ok(pending, 'pending state stored for the returning cookie')
-  assert.equal(stateRecord(pending).consumed, false)
-  assert.equal(stateRecord(pending).verifiedSub, null)
 })
 
 void test('a resend naming a non-string address is answered like any resend, but sends nothing', async () => {
@@ -189,7 +171,7 @@ void test('a resend naming a non-string address is answered like any resend, but
   // mail or state movement follows from the malformed field.
   const w = await makeWorld()
   const browser = new BrowserSession(w)
-  const start = await w.app.startSignIn(null)
+  const start = await w.app.startSignIn()
   const created = await readCreated(
     await browser.postChallenge({ address: OWNER, stateId: start.stateId })
   )
@@ -216,14 +198,14 @@ void test('a resend naming a non-string address is answered like any resend, but
     address: OWNER
   })
   /** @type {unknown} */
-  const proofBody = await verify.json()
-  assert.ok(isRecord(proofBody) && proofBody.proof)
+  const codeBody = await verify.json()
+  assert.ok(isRecord(codeBody) && codeBody.code)
 })
 
 void test('a verify with non-string fields is one counted wrong try, answered generically', async () => {
   const w = await makeWorld()
   const browser = new BrowserSession(w)
-  const start = await w.app.startSignIn(null)
+  const start = await w.app.startSignIn()
   const created = await readCreated(
     await browser.postChallenge({ address: OWNER, stateId: start.stateId })
   )
@@ -252,7 +234,7 @@ void test('a correct code and cookie with a different address is refused and cou
   // is right for the challenge does not verify for another address.
   const w = await makeWorld()
   const browser = new BrowserSession(w)
-  const start = await w.app.startSignIn(null)
+  const start = await w.app.startSignIn()
   const created = await readCreated(
     await browser.postChallenge({ address: OWNER, stateId: start.stateId })
   )
@@ -275,32 +257,4 @@ void test('a correct code and cookie with a different address is refused and cou
   )
   assert.equal(challenge.attempts, 1, 'one wrong try counted')
   assert.equal(challenge.state, 'open', 'the challenge is not consumed')
-})
-
-void test('a revoked signing key is never published in the key listing', async () => {
-  const w = await makeWorld()
-  const revokedKey = w.service.signingKeys.get('k1')
-  assert.ok(revokedKey, 'the k1 signing key is present')
-  revokedKey.status = 'revoked'
-  /** @type {unknown} */
-  const bare = await (
-    await w.service.fetch(
-      new Request(`${SERVICE_ORIGIN}/.well-known/jwks.json`)
-    )
-  ).json()
-  assert.deepEqual(keyIds(bare), [], 'the only key is revoked')
-  // A current key still publishes; the revoked one stays absent.
-  const k2 = await generateSigningKeyPair()
-  w.service.signingKeys.set('k2', {
-    ...k2,
-    status: 'current',
-    notAfterMs: null
-  })
-  /** @type {unknown} */
-  const listed = await (
-    await w.service.fetch(
-      new Request(`${SERVICE_ORIGIN}/.well-known/jwks.json`)
-    )
-  ).json()
-  assert.deepEqual(keyIds(listed), ['k2'])
 })

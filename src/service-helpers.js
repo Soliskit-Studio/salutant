@@ -18,7 +18,6 @@ import { randomId } from './crypto.js'
  * @property {(prefix: string) => unknown[]} keysWithPrefix
  * @property {<T>(fn: (store: ServiceStore) => T) => T} transact
  * @typedef {{ send(message: {requestId: string, to: string, subject: string, text: string}): Promise<import('./mail-resend.js').SendResult>, reconcile(requestId: string): Promise<import('./mail-resend.js').ReconcileResult> }} ServiceMailer
- * @typedef {{ publicKey: CryptoKey, privateKey: CryptoKey, status: unknown, notAfterMs: unknown }} SigningKey
  */
 
 // How long the daily and monthly send totals are kept: two days and 32 days.
@@ -249,11 +248,6 @@ export function configuredAppOrigin(app) {
   return storedFields(app).origin
 }
 
-/** @param {SigningKey | undefined} key */
-export function signingPrivateKey(key) {
-  if (key === undefined) throw new TypeError('signing key is missing')
-  return key.privateKey
-}
 /** @param {unknown} value */
 export function replayBody(value) {
   if (value === null || value === undefined) return value

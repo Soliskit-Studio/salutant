@@ -263,7 +263,7 @@ async function createChallengeBody(service, request) {
         expiresAtMs: now + service.config.codeTtlMs,
         lastSentAtMs: now,
         listed,
-        proofId: null,
+        redeemId: null,
         requestId
       })
       s.set(`reservation:${requestId}`, {
@@ -295,7 +295,7 @@ async function createChallengeBody(service, request) {
       expiresAtMs: now + service.config.codeTtlMs,
       lastSentAtMs: now,
       listed,
-      proofId: null,
+      redeemId: null,
       requestId
     })
     s.set(`reservation:${requestId}`, {

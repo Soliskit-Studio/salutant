@@ -1,6 +1,6 @@
 // Salutant mock service. Runs the whole sign-in logic
 // against injected fakes: storage,
-// mail, keys, clock and epoch are all provided, so phase 1 uses no real
+// mail, clock and epoch are all provided, so phase 1 uses no real
 // credentials and sends nothing. Failure is closed (R5): any internal
 // error, unavailable state or unreadable epoch means nobody signs in.
 // The request flows live in per-flow parts (routing, challenges, resends,
@@ -32,10 +32,8 @@ export const DEFAULT_CONFIG = {
   sendsPerDay: 90,
   sendsPerMonth: 2700,
   bodyLimitBytes: 2048,
-  proofTtlSeconds: 300,
-  clockSkewMs: 60_000,
+  redeemTtlMs: 60_000,
   endpointCacheSeconds: 300,
-  keyCacheMs: 5 * 60_000,
   addressStateTtlMs: 24 * 3_600_000,
   challengePurgeMs: 3_600_000, // one hour after expiry: records never live 24h (R6)
   logRetentionMs: 14 * 24 * 3_600_000 // service logs are kept 14 days
@@ -44,7 +42,6 @@ export const DEFAULT_CONFIG = {
 /**
  * @typedef {import('./service-helpers.js').ServiceStore} ServiceStore
  * @typedef {import('./service-helpers.js').ServiceMailer} ServiceMailer
- * @typedef {import('./service-helpers.js').SigningKey} SigningKey
  */
 
 /**
@@ -53,7 +50,6 @@ export const DEFAULT_CONFIG = {
  * allowlist: Iterable<unknown> | null | undefined, apps: unknown,
  * serviceOrigin: string, codeHmacKeyBytes: BufferSource,
  * stateHmacKeyBytes: BufferSource,
- * signingKeys: Map<unknown, import('./service-helpers.js').SigningKey>, currentKid: unknown,
  * clock?: () => number,
  * logSink?: Array<{time: string, event: string, outcome: string, source: string}>,
  * config?: Partial<typeof DEFAULT_CONFIG>}} ServiceOptions
@@ -69,8 +65,6 @@ export class SalutantService {
     serviceOrigin, // e.g. https://salutant.example.test in the mock
     codeHmacKeyBytes, // a service secret in production
     stateHmacKeyBytes, // a separate service secret for address/source-linked state
-    signingKeys, // Map kid -> { publicKey, privateKey, status, notAfterMs }
-    currentKid,
     clock = () => Date.now(),
     logSink = /** @type {Array<{ time: string, event: string, outcome: string, source: string }>} */ ([]),
     config = {}
@@ -84,8 +78,6 @@ export class SalutantService {
     this.clock = clock
     this.logSink = logSink
     this.config = { ...DEFAULT_CONFIG, ...config }
-    this.signingKeys = signingKeys
-    this.currentKid = currentKid
     /** @type {Promise<void>[]} */
     this.pendingSends = []
     /** @type {Map<string | null, import('./service-helpers.js').InflightRequest>} */
@@ -104,8 +96,8 @@ export class SalutantService {
     await this._keysReady
   }
 
-  // R13: time, event type, outcome and a hashed source. Never codes,
-  // proofs or email addresses.
+  // R13: time, event type, outcome and a hashed source. Never codes
+  // or email addresses.
   // Entries older than the retention period are dropped when the next
   // event is logged.
   /**

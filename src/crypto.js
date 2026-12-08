@@ -1,8 +1,7 @@
 // Cryptographic primitives for the mock service.
 // Everything uses Web Crypto so the same code runs in Node.js (tests)
 // and in Cloudflare Workers. No dependencies, no secrets in the repo:
-// keys are generated per service instance in phase 1; in production the
-// private signing key and the HMAC keys are service secrets (R12).
+// in production the HMAC keys are service secrets.
 
 const subtle = globalThis.crypto.subtle
 
@@ -74,59 +73,14 @@ export async function hmacSha256(key, message) {
   return new Uint8Array(await subtle.sign('HMAC', key, te.encode(message)))
 }
 
-export async function generateSigningKeyPair() {
-  return subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify'])
-}
-
-/**
- * @param {CryptoKey} publicKey
- * @param {unknown} kid
- */
-export async function exportPublicJwk(publicKey, kid) {
-  const jwk = await subtle.exportKey('jwk', publicKey)
-  return {
-    kty: jwk.kty,
-    crv: jwk.crv,
-    x: jwk.x,
-    kid,
-    alg: 'EdDSA',
-    use: 'sig'
-  }
-}
-
-// RFC 8037 registers "EdDSA" as the JWS alg value for Ed25519 keys;
-// Node's JWK export labels them "Ed25519" instead, which Workers'
-// importKey rejects. Normalize before import, and before a JWK leaves
-// this process for the SIGNING_KEYS secret.
-/** @param {JsonWebKey} jwk */
-export function normalizeEd25519Jwk(jwk) {
-  return { ...jwk, alg: 'EdDSA' }
-}
-
-// Private half of the signing pair as a JWK for the SIGNING_KEYS secret,
-// with the label normalized as above.
-/** @param {CryptoKey} privateKey */
-export async function exportSigningPrivateJwk(privateKey) {
-  return normalizeEd25519Jwk(await subtle.exportKey('jwk', privateKey))
-}
-
-// Compact JWS with one pinned algorithm (R4). No 'none', no RSA, no
-// algorithm from the token itself is ever honored at verify time.
-/**
- * @param {Record<string, unknown>} claims
- * @param {CryptoKey} privateKey
- * @param {unknown} kid
- */
-export async function signProof(claims, privateKey, kid) {
-  const header = toBase64Url(
-    te.encode(JSON.stringify({ alg: 'EdDSA', kid, typ: 'JWT' }))
+// SHA-256 of a text, as base64url. The app keeps a secret in its own
+// cookie and sends only this hash to the service; redeeming a code
+// needs the secret that hashes to it (R16).
+/** @param {string} text */
+export async function sha256Base64Url(text) {
+  return toBase64Url(
+    new Uint8Array(await subtle.digest('SHA-256', te.encode(text)))
   )
-  const payload = toBase64Url(te.encode(JSON.stringify(claims)))
-  const data = te.encode(`${header}.${payload}`)
-  const sig = new Uint8Array(
-    await subtle.sign({ name: 'Ed25519' }, privateKey, data)
-  )
-  return `${header}.${payload}.${toBase64Url(sig)}`
 }
 
 // A record view of parsed JSON for reading named members. null throws a
@@ -142,41 +96,4 @@ export function recordOf(value) {
   if (value === null) throw new TypeError('JSON value is null')
   if (typeof value !== 'object') return {}
   return /** @type {Record<string, unknown>} */ (value)
-}
-
-// Verifies structure and signature only. Claim checks (iss, aud, exp,
-// nbf, epoch, nonce, jti) are the caller's job.
-/**
- * @param {string} token
- * @param {CryptoKey} publicKey
- */
-export async function verifyProofSignature(token, publicKey) {
-  const parts = token.split('.')
-  if (parts.length !== 3) throw new Error('malformed proof')
-  const [header, payload, signature] = parts
-  /** @type {unknown} */
-  let headerValue
-  try {
-    headerValue = JSON.parse(new TextDecoder().decode(fromBase64Url(header)))
-  } catch {
-    throw new Error('malformed proof header')
-  }
-  if (recordOf(headerValue).alg !== 'EdDSA')
-    throw new Error('unexpected algorithm')
-  const data = te.encode(`${header}.${payload}`)
-  const ok = await subtle.verify(
-    { name: 'Ed25519' },
-    publicKey,
-    fromBase64Url(signature),
-    data
-  )
-  if (!ok) throw new Error('bad signature')
-  /** @type {unknown} */
-  let claims
-  try {
-    claims = JSON.parse(new TextDecoder().decode(fromBase64Url(payload)))
-  } catch {
-    throw new Error('malformed proof payload')
-  }
-  return { header: headerValue, claims }
 }

@@ -37,7 +37,7 @@ export function purgeRecords(service, now) {
       )
         s.delete(k)
     }
-    for (const k of s.keysWithPrefix('issuance:')) {
+    for (const k of s.keysWithPrefix('redeem:')) {
       if (
         Number(
           addStoredNumber(

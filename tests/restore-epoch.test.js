@@ -4,7 +4,6 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { MemoryStore } from '../src/storage.js'
 import { DurableObjectStore } from '../src/do-store.js'
-import { generateSigningKeyPair } from '../src/crypto.js'
 import {
   makeWorld,
   makeDOStorage,
@@ -13,8 +12,8 @@ import {
   OWNER,
   STRANGER,
   SERVICE_ORIGIN,
+  APP_ORIGIN,
   readCreated,
-  keyIds,
   isRecord
 } from './helpers.js'
 
@@ -73,11 +72,31 @@ const sortedEntries = (snap) => {
   return rows.sort(([a], [b]) => (String(a) < String(b) ? -1 : 1))
 }
 
+/**
+ * The app's one server-to-server call, for a sign-in finished with
+ * redeem: false.
+ * @param {Awaited<ReturnType<typeof makeWorld>>} w
+ * @param {Awaited<ReturnType<typeof honestSignIn>>} r
+ */
+function redeemOf(w, r) {
+  return w.worker.fetch(
+    new Request(`${SERVICE_ORIGIN}/v1/redeem`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        code: r.verified.code,
+        verifier: r.start.cookieValue,
+        appOrigin: APP_ORIGIN
+      })
+    })
+  )
+}
+
 for (const [driver, storeFactory] of DRIVERS) {
   void test(`[${driver}] restore rehearsal: without an epoch raise the service stays closed; after it, old items are rejected`, async () => {
     const w = await makeWorld({ storeFactory })
     const browser = new BrowserSession(w)
-    const start = await w.app.startSignIn(null)
+    const start = await w.app.startSignIn()
     const created = await readCreated(
       await browser.postChallenge({ address: OWNER, stateId: start.stateId })
     )
@@ -95,7 +114,7 @@ for (const [driver, storeFactory] of DRIVERS) {
     })
     /** @type {unknown} */
     const usedBody = await used.json()
-    assert.ok(isRecord(usedBody) && usedBody.proof)
+    assert.ok(isRecord(usedBody) && usedBody.code)
     w.store.restoreFrom(snapshot)
     assert.ok(
       beforeConsume.length > 0,
@@ -131,13 +150,13 @@ for (const [driver, storeFactory] of DRIVERS) {
 
     // A new challenge on the new epoch works.
     const fresh = await honestSignIn(w, { browser })
-    assert.ok(fresh.verified.proof, 'service resumes on the new epoch')
+    assert.ok(fresh.verified.code, 'service resumes on the new epoch')
   })
 
   void test(`[${driver}] an old-epoch code is refused after the epoch is raised`, async () => {
     const w = await makeWorld({ storeFactory })
     const browser = new BrowserSession(w)
-    const start = await w.app.startSignIn(null)
+    const start = await w.app.startSignIn()
     const created = await readCreated(
       await browser.postChallenge({ address: OWNER, stateId: start.stateId })
     )
@@ -158,7 +177,7 @@ for (const [driver, storeFactory] of DRIVERS) {
   void test(`[${driver}] a restored challenge with its wrong-try lockout cleared stays refused through the restore epoch steps`, async () => {
     const w = await makeWorld({ storeFactory })
     const browser = new BrowserSession(w)
-    const start = await w.app.startSignIn(null)
+    const start = await w.app.startSignIn()
     const create = await browser.postChallenge({
       address: OWNER,
       stateId: start.stateId
@@ -307,177 +326,27 @@ for (const [driver, storeFactory] of DRIVERS) {
     assert.equal(w.store.keysWithPrefix('issuance:').length, 0)
   })
 
-  void test(`[${driver}] routine rotation: the old key verifies during overlap and is gone after`, async () => {
-    const w = await makeWorld({ storeFactory })
-    const r = await honestSignIn(w, { redeem: false })
-    assert.ok(r.verified.proof)
-
-    // Rotate: k2 current, k1 overlapping for at least the proof lifetime
-    // plus skew plus the staleness bound.
-    const k2 = await generateSigningKeyPair()
-    const k1 = w.service.signingKeys.get('k1')
-    assert.ok(k1, 'the first signing key exists')
-    w.service.signingKeys.set('k1', {
-      ...k1,
-      status: 'overlap',
-      notAfterMs: w.getNow() + (5 * 60_000 + 60_000 + 10 * 60_000)
-    })
-    w.service.signingKeys.set('k2', {
-      ...k2,
-      status: 'current',
-      notAfterMs: null
-    })
-    w.service.currentKid = 'k2'
-
-    // A k1 proof issued before rotation still redeems during overlap.
-    const ok = await w.app.handleExchange(
-      { proof: r.verified.proof, state: r.verified.state },
-      SERVICE_ORIGIN
-    )
-    assert.equal(ok.status, 200)
-
-    // After the overlap ends the key endpoint no longer lists k1.
-    w.advance(16 * 60_000)
-    /** @type {unknown} */
-    const jwks = await (
-      await w.service.fetch(
-        new Request(`${SERVICE_ORIGIN}/.well-known/jwks.json`)
-      )
-    ).json()
-    assert.deepEqual(keyIds(jwks), ['k2'])
-    // An app refreshing now rejects the old-key proof (fails closed on
-    // unknown key after one refresh).
-    const stale = await w.app.handleExchange(
-      { proof: r.verified.proof, state: 'fresh-state-value-000000' },
-      SERVICE_ORIGIN
-    )
-    assert.equal(
-      'error' in stale.body ? stale.body.error : undefined,
-      'unknown_key'
-    )
-  })
-
-  void test(`[${driver}] emergency revoke: a warm app cache may accept within the bound; after it, fail closed`, async () => {
-    const w = await makeWorld({ storeFactory })
-    const r = await honestSignIn(w, { redeem: false })
-    const before = await w.app.handleExchange(
-      { proof: r.verified.proof, state: r.verified.state },
-      SERVICE_ORIGIN
-    )
-    assert.equal(before.status, 200)
-
-    // A second proof on the old key, then an emergency revoke.
-    const r2 = await honestSignIn(w, { redeem: false })
-    const revokedKey = w.service.signingKeys.get('k1')
-    assert.ok(revokedKey, 'the k1 signing key is present')
-    revokedKey.status = 'revoked'
-
-    // An app with a warm cache (fetched before the revoke) may still
-    // accept the old-key proof - that is the accepted window (R12).
-    const warm = await w.app.handleExchange(
-      { proof: r2.verified.proof, state: r2.verified.state },
-      SERVICE_ORIGIN
-    )
-    assert.equal(warm.status, 200, 'warm cache inside the end-to-end bound')
-
-    // Once the app cache ends and refresh fails, the app rejects (fails
-    // closed).
-    w.advance(5 * 60_000 + 1)
-    const realFetch = w.app.fetchJwks
-    w.app.fetchJwks = () => Promise.reject(new Error('service unreachable'))
-    const closed = await w.app.handleExchange(
-      { proof: r2.verified.proof, state: 'another-state-00000000' },
-      SERVICE_ORIGIN
-    )
-    assert.notEqual(closed.status, 200)
-    w.app.fetchJwks = realFetch
-  })
-
-  void test(`[${driver}] a store restore does not bring back a revoked signing key`, async () => {
-    const w = await makeWorld({ storeFactory })
-    const snapshot = w.store.snapshot()
-    w.store.transact((s) => {
-      s.set('restore-witness', { written: true })
-    })
-
-    // Two fresh sign-ins at the current epoch: one signed by k1, then one
-    // signed by k2 after k2 becomes current.
-    const signedByK1 = await honestSignIn(w, { redeem: false })
-    const k2 = await generateSigningKeyPair()
-    w.service.signingKeys.set('k2', {
-      ...k2,
-      status: 'current',
-      notAfterMs: null
-    })
-    w.service.currentKid = 'k2'
-    const signedByK2 = await honestSignIn(w, { redeem: false })
-
-    // Emergency revoke of k1, then a point-in-time restore of the records.
-    const revokedKey = w.service.signingKeys.get('k1')
-    assert.ok(revokedKey, 'the k1 signing key is present')
-    revokedKey.status = 'revoked'
-    w.store.restoreFrom(snapshot)
-    assert.equal(
-      w.store.transact((s) => s.get('restore-witness')),
-      undefined,
-      'the restore ran: a record written after the snapshot is gone'
-    )
-    w.app.jwksCache = null
-
-    /** @type {unknown} */
-    const listed = await (
-      await w.service.fetch(
-        new Request(`${SERVICE_ORIGIN}/.well-known/jwks.json`)
-      )
-    ).json()
-    assert.deepEqual(
-      keyIds(listed),
-      ['k2'],
-      'the key list holds the current key and not the revoked one'
-    )
-
-    const refused = await w.app.handleExchange(
-      { proof: signedByK1.verified.proof, state: signedByK1.verified.state },
-      SERVICE_ORIGIN
-    )
-    assert.equal(refused.status, 400)
-    assert.equal(
-      'error' in refused.body ? refused.body.error : undefined,
-      'unknown_key',
-      'a proof from the revoked key is an unknown key'
-    )
-    const accepted = await w.app.handleExchange(
-      { proof: signedByK2.verified.proof, state: signedByK2.verified.state },
-      SERVICE_ORIGIN
-    )
-    assert.equal(accepted.status, 200, 'a proof from the current key works')
-  })
-
-  void test(`[${driver}] a proof from an earlier epoch is rejected and the app drops earlier sessions`, async () => {
+  void test(`[${driver}] a code from an earlier epoch is refused and the app drops earlier sessions`, async () => {
     const w = await makeWorld({ storeFactory })
     const r = await honestSignIn(w)
     assert.ok(r.complete)
     assert.equal(r.complete.status, 200)
     const sessionId = r.complete.body.sessionId
     assert.ok(w.app.sessionExists(sessionId))
+    const waiting = await honestSignIn(w, { redeem: false })
 
     // The owner raises the epoch (lost-mailbox step 3, R15).
     w.epoch.value = 2
-    w.app.jwksCache = null
 
-    // Old-epoch proof is rejected.
-    const res = await w.app.handleExchange(
-      { proof: r.verified.proof, state: r.verified.state },
-      SERVICE_ORIGIN
-    )
-    assert.notEqual(res.status, 200)
+    // The old-epoch code is refused.
+    assert.equal((await redeemOf(w, waiting)).status, 400)
 
     // The app drops sessions issued before the new epoch.
     w.app.dropSessionsBefore(2)
     assert.ok(!w.app.sessionExists(sessionId))
   })
 
-  void test(`[${driver}] a restored used proof stays rejected through the restore epoch steps`, async () => {
+  void test(`[${driver}] a restored used code stays rejected through the restore epoch steps`, async () => {
     const w = await makeWorld({ storeFactory })
     const snapshot = w.store.snapshot()
     const beforeSignIn = sortedEntries(snapshot)
@@ -497,18 +366,8 @@ for (const [driver, storeFactory] of DRIVERS) {
       'restore brings back exactly the snapshotted records'
     )
 
-    // The proof still verifies at the old epoch, so the exchange reaches
-    // the app's own redemption record, which refuses the replay.
-    const replayed = await w.app.handleExchange(
-      { proof: r.verified.proof, state: r.verified.state },
-      SERVICE_ORIGIN
-    )
-    assert.equal(replayed.status, 400)
-    assert.equal(
-      'error' in replayed.body ? replayed.body.error : undefined,
-      'replayed',
-      'the app redemption record refuses the used proof'
-    )
+    // The restore removed the redeem record, so the used code finds nothing.
+    assert.equal((await redeemOf(w, r)).status, 400)
 
     // A restore does not resume service: the epoch stays unreadable until
     // the owner raises it, and the service stays closed.
@@ -524,21 +383,10 @@ for (const [driver, storeFactory] of DRIVERS) {
       'the service stays closed while the epoch is unreadable'
     )
 
-    // The owner raises the epoch. The used proof is from the old epoch
-    // and fails proof verification.
+    // The owner raises the epoch and the service resumes.
     w.epoch.value = 2
     w.epoch.available = true
-    w.app.jwksCache = null
-    const afterRaise = await w.app.handleExchange(
-      { proof: r.verified.proof, state: r.verified.state },
-      SERVICE_ORIGIN
-    )
-    assert.equal(afterRaise.status, 400)
-    assert.equal(
-      'error' in afterRaise.body ? afterRaise.body.error : undefined,
-      'bad_proof',
-      'the old-epoch proof fails verification'
-    )
+    assert.equal((await redeemOf(w, r)).status, 400)
 
     const fresh = await honestSignIn(w)
     assert.ok(fresh.complete, 'the fresh sign-in completes')
@@ -561,6 +409,7 @@ for (const [driver, storeFactory] of DRIVERS) {
     assert.equal(r.complete.status, 200)
     const oldSession = r.complete.body.sessionId
     const oldSub = r.complete.body.sub
+    const waiting = await honestSignIn(w, { redeem: false })
     assert.ok(w.app.sessionExists(oldSession), 'the old session exists')
 
     // The owner moves to a new address: the allowlist swap uses the live
@@ -568,18 +417,7 @@ for (const [driver, storeFactory] of DRIVERS) {
     w.service.allowlist.add(STRANGER)
     w.service.allowlist.delete(OWNER)
     w.epoch.value = 2
-    w.app.jwksCache = null
-
-    const oldProof = await w.app.handleExchange(
-      { proof: r.verified.proof, state: r.verified.state },
-      SERVICE_ORIGIN
-    )
-    assert.equal(oldProof.status, 400)
-    assert.equal(
-      'error' in oldProof.body ? oldProof.body.error : undefined,
-      'bad_proof',
-      'the old identity proof is rejected'
-    )
+    assert.equal((await redeemOf(w, waiting)).status, 400)
 
     w.app.dropSessionsBefore(2)
     assert.ok(!w.app.sessionExists(oldSession), 'the old session is dropped')
@@ -599,7 +437,7 @@ for (const [driver, storeFactory] of DRIVERS) {
     )
 
     // The removed address gets the anti-enumeration answer but no mail.
-    const start = await w.app.startSignIn(null)
+    const start = await w.app.startSignIn()
     const browser = new BrowserSession(w)
     const attemptsBefore = w.mailer.attempts.length
     const create = await browser.postChallenge({
@@ -619,22 +457,18 @@ for (const [driver, storeFactory] of DRIVERS) {
     )
   })
 
-  void test(`[${driver}] the key endpoint reports the current epoch and honors the cache window`, async () => {
+  void test(`[${driver}] the epoch endpoint reports the current epoch and honors the cache window`, async () => {
     const w = await makeWorld({ storeFactory })
     /** @type {unknown} */
     const first = await (
-      await w.service.fetch(
-        new Request(`${SERVICE_ORIGIN}/.well-known/jwks.json`)
-      )
+      await w.service.fetch(new Request(`${SERVICE_ORIGIN}/v1/epoch`))
     ).json()
     assert.ok(isRecord(first))
     assert.equal(first.epoch, 1)
     w.epoch.value = 7
     /** @type {unknown} */
     const second = await (
-      await w.service.fetch(
-        new Request(`${SERVICE_ORIGIN}/.well-known/jwks.json`)
-      )
+      await w.service.fetch(new Request(`${SERVICE_ORIGIN}/v1/epoch`))
     ).json()
     assert.ok(isRecord(second))
     assert.equal(second.epoch, 7)

@@ -21,7 +21,7 @@ void test('an uncertain send is not retried, counts against budget, and is recon
     }
   })
   const browser = new BrowserSession(w)
-  const start = await w.app.startSignIn(null)
+  const start = await w.app.startSignIn()
   const created = await readCreated(
     await browser.postChallenge({ address: OWNER, stateId: start.stateId })
   )
@@ -64,7 +64,7 @@ void test('an uncertain send is not retried, counts against budget, and is recon
 void test('a failed send means no proof and a recorded reservation', async () => {
   const w = await makeWorld({ mailerBehavior: 'failed' })
   const browser = new BrowserSession(w)
-  const start = await w.app.startSignIn(null)
+  const start = await w.app.startSignIn()
   const created = await readCreated(
     await browser.postChallenge({ address: OWNER, stateId: start.stateId })
   )
@@ -92,7 +92,7 @@ void test('a failed send means no proof and a recorded reservation', async () =>
 void test('a double-click is one request', async () => {
   const w = await makeWorld()
   const browser = new BrowserSession(w)
-  const start = await w.app.startSignIn(null)
+  const start = await w.app.startSignIn()
   const key = 'click-123'
   const [r1, r2] = await Promise.all([
     browser.postChallenge({
@@ -128,8 +128,8 @@ void test('a request without an idempotency header stays separate from the liter
   const w = await makeWorld()
   const browser1 = new BrowserSession(w)
   const browser2 = new BrowserSession(w)
-  const first = await w.app.startSignIn(null)
-  const second = await w.app.startSignIn(null)
+  const first = await w.app.startSignIn()
+  const second = await w.app.startSignIn()
   assert.notEqual(
     first.stateId,
     second.stateId,
@@ -169,7 +169,7 @@ void test('a request without an idempotency header stays separate from the liter
 void test('a storage failure closes the service: no send, plain message', async () => {
   const w = await makeWorld()
   const browser = new BrowserSession(w)
-  const start = await w.app.startSignIn(null)
+  const start = await w.app.startSignIn()
   const realTransact = w.store.transact.bind(w.store)
   w.store.transact = () => {
     throw new Error('storage gone')
@@ -193,13 +193,11 @@ void test('an unreadable epoch closes every route', async () => {
   const w = await makeWorld()
   w.epoch.available = false
   const browser = new BrowserSession(w)
-  const start = await w.app.startSignIn(null)
+  const start = await w.app.startSignIn()
   for (const res of [
     await browser.postChallenge({ address: OWNER, stateId: start.stateId }),
     await browser.verify({ challengeId: 'x', code: '000000', address: OWNER }),
-    await w.service.fetch(
-      new Request('https://salutant.example.test/.well-known/jwks.json')
-    )
+    await w.service.fetch(new Request('https://salutant.example.test/v1/epoch'))
   ]) {
     assert.equal(res.status, 500)
     assert.deepEqual(await res.json(), { error: 'unavailable' })
@@ -212,7 +210,7 @@ void test('provider timeout: the person can resend after the cooldown and sign i
     mailerBehavior: () => (++call === 1 ? 'uncertain' : 'accepted')
   })
   const browser = new BrowserSession(w)
-  const start = await w.app.startSignIn(null)
+  const start = await w.app.startSignIn()
   const created = await readCreated(
     await browser.postChallenge({ address: OWNER, stateId: start.stateId })
   )
@@ -233,16 +231,12 @@ void test('provider timeout: the person can resend after the cooldown and sign i
     address: OWNER
   })
   const verified = await readVerified(ok)
-  assert.ok(verified.proof)
-  // The resent code must complete the whole sign-in: the exchange
-  // window runs from proof issuance, so a resend after the 60s
-  // cooldown is not shut out.
-  const exchange = await w.app.handleExchange(
-    { proof: verified.proof, state: verified.state },
-    'https://salutant.example.test'
+  assert.ok(verified.code)
+  // The resent code must complete the whole sign-in.
+  const complete = await w.app.handleCallback(
+    verified.code,
+    `pre=${start.cookieValue}`
   )
-  assert.equal(exchange.status, 200, 'resent proof exchanges')
-  const complete = await w.app.handleComplete(`pre=${start.cookieValue}`)
   assert.equal(complete.status, 200, 'resent sign-in completes')
 })
 
@@ -257,7 +251,7 @@ void test('a failed send cannot verify: the undelivered code is dead on arrival'
     }
   })
   const browser = new BrowserSession(w)
-  const start = await w.app.startSignIn(null)
+  const start = await w.app.startSignIn()
   const created = await readCreated(
     await browser.postChallenge({ address: OWNER, stateId: start.stateId })
   )
@@ -287,7 +281,7 @@ void test('an idempotent replay carries the binding cookie, so a fresh-browser r
   const w = await makeWorld()
   const browser1 = new BrowserSession(w)
   const browser2 = new BrowserSession(w) // the retry, after the first response was lost
-  const start = await w.app.startSignIn(null)
+  const start = await w.app.startSignIn()
   const key = 'retry-abc'
   await browser1.postChallenge({
     address: OWNER,
@@ -312,7 +306,7 @@ void test('an idempotent replay carries the binding cookie, so a fresh-browser r
     address: OWNER
   })
   assert.ok(
-    (await readVerified(ok)).proof,
+    (await readVerified(ok)).code,
     'the retrying browser is bound and can verify'
   )
 })
@@ -427,7 +421,7 @@ void test('after a failed send the provider is called once, and repeating the sa
     }
   })
   const browser = new BrowserSession(w)
-  const start = await w.app.startSignIn(null)
+  const start = await w.app.startSignIn()
   const key = 'failed-send-key-1'
   const created = await readCreated(
     await browser.postChallenge({
@@ -475,7 +469,7 @@ void test('after a failed send the provider is called once, and repeating the sa
 void test('a request that throws after registering its key does not block a same-key retry', async () => {
   const w = await makeWorld()
   const browser = new BrowserSession(w)
-  const start = await w.app.startSignIn(null)
+  const start = await w.app.startSignIn()
   const key = 'throws-after-register'
   const original = w.store.transact.bind(w.store)
   let armed = true
@@ -526,7 +520,7 @@ void test('a request that throws after registering its key does not block a same
 
 void test('a request that throws before registering its key leaves no stale entry for a same-key retry', async () => {
   const w = await makeWorld()
-  const start = await w.app.startSignIn(null)
+  const start = await w.app.startSignIn()
   const key = 'throws-before-register'
   w.epoch.available = false
   const first = await new BrowserSession(w).postChallenge({
@@ -581,7 +575,7 @@ function within(promise, label) {
 
 void test('a duplicate already waiting on a request that then throws gets the closed 500, and a later same-key retry works', async () => {
   const w = await makeWorld()
-  const start = await w.app.startSignIn(null)
+  const start = await w.app.startSignIn()
   const key = 'duplicate-waits-then-throws'
   const body = { address: OWNER, stateId: start.stateId, idempotencyKey: key }
 
@@ -678,7 +672,7 @@ void test('a duplicate already waiting on a request that then throws gets the cl
     'the verify was not answered'
   )
   assert.equal(verified.status, 200)
-  assert.ok((await readVerified(verified)).proof, 'the retry yields a proof')
+  assert.ok((await readVerified(verified)).code, 'the retry yields a proof')
 })
 
 const SERVICE = 'https://salutant.example.test'
@@ -698,7 +692,7 @@ const post = (w, path, body, headers = {}) =>
 
 void test('a JSON null body or a missing body closes create and verify and does not block a same-key retry', async () => {
   const w = await makeWorld()
-  const start = await w.app.startSignIn(null)
+  const start = await w.app.startSignIn()
   /** @type {Array<[string, string | undefined]>} */
   const bodies = [
     ['null-body', 'null'],

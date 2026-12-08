@@ -13,25 +13,16 @@ const CSP_BASE = [
 ]
 
 // options:
-//   connectOrigin - the one exact app origin the code page may call
 //   formAction    - CSP form-action value ("'none'" by default)
-//   cache         - "no-store" (sign-in and proof responses) or
-//                   { publicSeconds: n } for the key endpoint
+//   cache         - "no-store" (sign-in responses) or
+//                   { publicSeconds: n } for the epoch endpoint
 /**
- * @param {{ connectOrigin?: string | null, formAction?: string,
+ * @param {{ formAction?: string,
  *   cache?: 'no-store' | { publicSeconds: number } }} [options]
  */
 export function securityHeaders(options = {}) {
-  const {
-    connectOrigin = null,
-    formAction = "'none'",
-    cache = 'no-store'
-  } = options
-  const csp = [...CSP_BASE]
-  csp.push(
-    connectOrigin ? `connect-src 'self' ${connectOrigin}` : "connect-src 'self'"
-  )
-  csp.push(`form-action ${formAction}`)
+  const { formAction = "'none'", cache = 'no-store' } = options
+  const csp = [...CSP_BASE, "connect-src 'self'", `form-action ${formAction}`]
   const h = new Headers({
     'content-security-policy': csp.join('; '),
     'x-frame-options': 'DENY',

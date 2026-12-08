@@ -14,7 +14,7 @@ import {
 
 void test('responses for allowed and unlisted addresses differ only in the permitted fields', async () => {
   const w = await makeWorld()
-  const start = await w.app.startSignIn(null)
+  const start = await w.app.startSignIn()
   const mk = () => new BrowserSession(w)
   const rAllowed = await mk().postChallenge({
     address: OWNER,
@@ -59,7 +59,7 @@ void test('responses for allowed and unlisted addresses differ only in the permi
 
 void test('quota-state: driving the limits leaves allowed and unlisted classes indistinguishable', async () => {
   const w = await makeWorld({ config: { sendsPerAddressPer30Minutes: 1000 } })
-  const start = await w.app.startSignIn(null)
+  const start = await w.app.startSignIn()
   /** @param {string} address */
   const run = async (address) => {
     const browser = new BrowserSession(w)
@@ -112,7 +112,7 @@ void test('timing protocol: 200 interleaved requests per class, 3 runs, within t
       ]
       for (const [klass, address] of classAddresses) {
         const browser = new BrowserSession(w)
-        const start = await w.app.startSignIn(null)
+        const start = await w.app.startSignIn()
         const t0 = performance.now()
         const res = await browser.postChallenge({
           address,

@@ -12,7 +12,7 @@ void test('logs hold no codes, proofs or addresses; subject lines carry no code'
   const logText = JSON.stringify(w.logSink)
   assert.ok(!logText.includes(String(r.code)), 'no code in logs')
   assert.ok(!logText.includes(OWNER), 'no address in logs')
-  assert.ok(!logText.includes(r.verified.proof), 'no proof in logs')
+  assert.ok(!logText.includes(r.verified.code), 'no redeem code in logs')
   for (const entry of w.logSink) {
     assert.deepEqual(Object.keys(entry).sort(), [
       'event',

@@ -13,8 +13,6 @@
 //                            of the repo.
 //   CODE_HMAC_KEY   (secret) base64url bytes for the code HMAC.
 //   STATE_HMAC_KEY  (secret) base64url bytes for the state HMAC.
-//   SIGNING_KEYS    (secret) JSON { currentKid, keys: [{ kid, publicJwk,
-//                            privateJwk, status, notAfterMs }] }.
 //   EPOCH           (secret) JSON { value: <number> }; the owner raises
 //                            it after a restore (R14/R15).
 //   ALLOWLIST       (secret) JSON array of exact owner addresses.
@@ -27,50 +25,13 @@ import { ResendMailAdapter } from './mail-resend.js'
 import { createWorker } from './worker.js'
 import { fromBase64Url, recordOf } from './crypto.js'
 
-// Exported for the signing-key boundary regression (tests/signing-key-jwk.test.js).
-/** @param {string} text */
-export async function importSigningKeys(text) {
-  /** @type {unknown} */
-  const parsed = JSON.parse(text)
-  const { currentKid, keys } = recordOf(parsed)
-  /** @type {Map<unknown, import('./service.js').SigningKey>} */
-  const signingKeys = new Map()
-  for (const item of iterableJson(keys)) {
-    const k = recordOf(item)
-    const [publicKey, privateKey] = await Promise.all([
-      crypto.subtle.importKey(
-        'jwk',
-        checkedImportJwk(k.publicJwk),
-        { name: 'Ed25519' },
-        true,
-        ['verify']
-      ),
-      crypto.subtle.importKey(
-        'jwk',
-        checkedImportJwk(k.privateJwk),
-        { name: 'Ed25519' },
-        true,
-        ['sign']
-      )
-    ])
-    signingKeys.set(k.kid, {
-      publicKey,
-      privateKey,
-      status: k.status,
-      notAfterMs: k.notAfterMs
-    })
-  }
-  return { signingKeys, currentKid }
-}
-
 /**
- * @typedef {{ SIGNING_KEYS: string, EPOCH: string, RESEND_API_KEY: string,
+ * @typedef {{ EPOCH: string, RESEND_API_KEY: string,
  * MAIL_FROM: string, ALLOWLIST: string, APPS: string, SERVICE_ORIGIN: string,
  * CODE_HMAC_KEY: string, STATE_HMAC_KEY: string }} ServiceBindings
  */
 /** @param {import('./do-store.js').DurableObjectStore} store @param {ServiceBindings} env */
 async function buildService(store, env) {
-  const { signingKeys, currentKid } = await importSigningKeys(env.SIGNING_KEYS)
   /** @type {unknown} */
   const epoch = JSON.parse(env.EPOCH)
   const service = new SalutantService({
@@ -91,9 +52,7 @@ async function buildService(store, env) {
     apps: parseBinding(env.APPS),
     serviceOrigin: env.SERVICE_ORIGIN,
     codeHmacKeyBytes: fromBase64Url(env.CODE_HMAC_KEY),
-    stateHmacKeyBytes: fromBase64Url(env.STATE_HMAC_KEY),
-    signingKeys,
-    currentKid
+    stateHmacKeyBytes: fromBase64Url(env.STATE_HMAC_KEY)
   })
   await service.ready()
   return service
@@ -196,49 +155,6 @@ function iterableJson(value) {
   throw new TypeError('JSON value is not iterable')
 }
 
-/** @param {unknown} value @returns {JsonWebKey} */
-function checkedImportJwk(value) {
-  // Preserve the former spread, then WebIDL's dictionary member conversions.
-  const fields = { ...(value === null ? {} : recordOf(value)) }
-  /** @type {JsonWebKey} */
-  const jwk = { alg: 'EdDSA' }
-  for (const key of /** @type {const} */ ([
-    'crv',
-    'd',
-    'dp',
-    'dq',
-    'e',
-    'ext',
-    'k',
-    'key_ops',
-    'kty',
-    'n',
-    'oth',
-    'p',
-    'q',
-    'qi',
-    'use',
-    'x',
-    'y'
-  ])) {
-    const member = fields[key]
-    if (member === undefined) continue
-    if (key === 'ext') jwk.ext = Boolean(member)
-    else if (key === 'key_ops')
-      jwk.key_ops = jsonSequence(member).map((op) => jwkString(op))
-    else if (key === 'oth') jwk.oth = checkedOtherPrimes(member)
-    else jwk[key] = jwkString(member)
-  }
-  return jwk
-}
-
-/** @param {unknown} value @returns {unknown[]} */
-function jsonSequence(value) {
-  if (!Array.isArray(value))
-    throw new TypeError('JSON sequence is not an array')
-  return /** @type {unknown[]} */ (value)
-}
-
 /** @param {string} value @returns {unknown} */
 function parseBinding(value) {
   return JSON.parse(value)
@@ -249,30 +165,7 @@ function iterableOrNull(value) {
   return lazyJsonIterable(value)
 }
 
-/** @param {unknown} value @returns {RsaOtherPrimesInfo[]} */
-function checkedOtherPrimes(value) {
-  return jsonSequence(value).map((row) => {
-    if (row !== null && typeof row !== 'object')
-      throw new TypeError('JWK other-prime member is not a dictionary')
-    const fields = row === null ? {} : recordOf(row)
-    /** @type {RsaOtherPrimesInfo} */
-    const item = {}
-    for (const key of /** @type {const} */ (['d', 'r', 't'])) {
-      const member = fields[key]
-      if (member !== undefined) item[key] = jwkString(member)
-    }
-    return item
-  })
-}
-
 /** @param {unknown} value @returns {IterableIterator<unknown>} */
 function* lazyJsonIterable(value) {
   yield* iterableJson(value)
-}
-
-/** @param {unknown} value @returns {string} */
-function jwkString(value) {
-  if (value !== null && typeof value === 'object')
-    throw new TypeError('JWK string member must be a JSON scalar')
-  return String(value)
 }

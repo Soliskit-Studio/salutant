@@ -243,37 +243,21 @@ void test('a failed verify request shows the error and can be tried again', asyn
   assert.equal(verifies[0].body.address, 'owner@example.test')
 })
 
-void test('a verified code is exchanged at the callback and then navigates; a refused exchange does not', async () => {
-  for (const exchangeStatus of [200, 403]) {
-    const page = loadPage((url) => {
-      if (url.includes('/verify')) {
-        return Promise.resolve(
-          ok({
-            callbackUrl: 'https://app.example.test/cb',
-            proof: 'p',
-            state: 's'
-          })
-        )
-      }
-      if (url === 'https://app.example.test/cb') {
-        return Promise.resolve(
-          ok({ completeUrl: 'https://app.example.test/done' }, exchangeStatus)
-        )
-      }
-      return Promise.resolve(ok({ challengeId: 'c1' }))
-    })
-    await reachCodeStage(page)
-    page.elements.code.value = '123456'
-    await page.elements['code-form'].fire('submit')
-    const exchange = page.calls[2]
-    assert.equal(exchange.url, 'https://app.example.test/cb')
-    assert.deepEqual(exchange.body, { proof: 'p', state: 's' })
-    if (exchangeStatus === 200) {
-      assert.deepEqual(page.assigned, ['https://app.example.test/done'])
-    } else {
-      assert.deepEqual(page.assigned, [])
-      assert.match(page.elements.message.textContent, /Sign-in failed/)
+void test('a verified code carries the browser to the callback with the short code', async () => {
+  const page = loadPage((url) => {
+    if (url.includes('/verify')) {
+      return Promise.resolve(
+        ok({ callbackUrl: 'https://app.example.test/cb', code: 'a b+c' })
+      )
     }
-    assert.equal(page.elements.resend.disabled, false)
-  }
+    return Promise.resolve(ok({ challengeId: 'c1' }))
+  })
+  await reachCodeStage(page)
+  page.elements.code.value = '123456'
+  await page.elements['code-form'].fire('submit')
+  assert.equal(page.calls.length, 2, 'no call to the app from the page')
+  assert.deepEqual(page.assigned, [
+    'https://app.example.test/cb?code=a%20b%2Bc'
+  ])
+  assert.equal(page.elements.resend.disabled, false)
 })
