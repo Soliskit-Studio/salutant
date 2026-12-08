@@ -24,11 +24,42 @@ import { randomId } from './crypto.js'
 export const DAY_COUNTER_TTL_MS = 2 * 24 * 3_600_000
 export const MONTH_COUNTER_TTL_MS = 32 * 24 * 3_600_000
 
+/**
+ * Groups one network under one source key: an IPv4-mapped IPv6 address
+ * counts as its IPv4 address, and any other IPv6 address counts as its
+ * /64 prefix, because one client usually controls the whole prefix.
+ * @param {string} ip
+ */
+export function sourceKey(ip) {
+  const text = ip.toLowerCase()
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(text)
+  if (mapped?.[1] !== undefined) return mapped[1]
+  if (!text.includes(':')) return ip
+  /** @param {string} part @returns {string[]} */
+  const groupsOf = (part) => (part === '' ? [] : part.split(':'))
+  const gap = text.indexOf('::')
+  const front = groupsOf(gap < 0 ? text : text.slice(0, gap))
+  const back = gap < 0 ? [] : groupsOf(text.slice(gap + 2))
+  /** @type {string[]} */
+  const fill =
+    gap < 0
+      ? []
+      : new Array(Math.max(0, 8 - front.length - back.length)).fill('0')
+  const groups = [...front, ...fill, ...back]
+  if (groups.length !== 8 || !groups.every((g) => /^[0-9a-f]{1,4}$/.test(g)))
+    return ip
+  return `${groups
+    .slice(0, 4)
+    .map((g) => g.padStart(4, '0'))
+    .join(':')}::/64`
+}
+
 /** @param {Request} request */
 export function sourceOf(request) {
   // R6: the source address comes from the host's trusted header, never
   // a client-supplied one.
-  return request.headers.get('cf-connecting-ip') ?? 'unknown'
+  const ip = request.headers.get('cf-connecting-ip')
+  return ip === null ? 'unknown' : sourceKey(ip)
 }
 
 /**

@@ -1100,3 +1100,33 @@ void test('resends count toward the per-address hourly request limit, shared wit
     'listed and unlisted addresses get identical limit responses (R3)'
   )
 })
+
+void test('source keys: one IPv6 /64 shares a source, a mapped IPv4 address shares its IPv4 source', async () => {
+  const { sourceKey } = await import('../src/service-helpers.js')
+  assert.equal(sourceKey('192.0.2.7'), '192.0.2.7')
+  assert.equal(sourceKey('::ffff:192.0.2.7'), '192.0.2.7')
+  const a = sourceKey('2001:db8:1:2::1')
+  assert.equal(a, '2001:0db8:0001:0002::/64')
+  assert.equal(sourceKey('2001:DB8:1:2:ffff:ffff:ffff:ffff'), a)
+  assert.equal(sourceKey('2001:db8:1:2:3:4:5:6'), a)
+  assert.notEqual(sourceKey('2001:db8:1:3::1'), a)
+  assert.equal(sourceKey('::1'), '0000:0000:0000:0000::/64')
+  assert.equal(sourceKey('not-an-address:'), 'not-an-address:')
+  assert.equal(sourceKey('1:2:3:4:5:6:7:8:9::1'), '1:2:3:4:5:6:7:8:9::1')
+})
+
+void test('twelve starts from one IPv6 /64 hit the per-source limit', async () => {
+  const w = await makeWorld({ config: { sendsPerAddressPer30Minutes: 1000 } })
+  const browser = new BrowserSession(w)
+  const start = await w.app.startSignIn(null)
+  let last
+  for (let i = 1; i <= 11; i++) {
+    last = await browser.postChallenge({
+      address: OWNER,
+      stateId: start.stateId,
+      headers: { 'cf-connecting-ip': `2001:db8:1:2::${i.toString(16)}` }
+    })
+  }
+  assert.ok(last, 'a request was made')
+  assert.equal(last.status, 429)
+})
