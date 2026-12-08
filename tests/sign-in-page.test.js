@@ -261,3 +261,17 @@ void test('a verified code carries the browser to the callback with the short co
   ])
   assert.equal(page.elements.resend.disabled, false)
 })
+
+void test('a refused start keeps the visitor on the start form with the wait or try again message', async () => {
+  for (const [status, text] of /** @type {[number, string][]} */ ([
+    [429, 'Please wait a little before asking for another code.'],
+    [500, 'Something went wrong. Please try again.']
+  ])) {
+    const page = loadPage(() => Promise.resolve(ok({}, status)))
+    page.elements.address.value = 'owner@example.test'
+    await page.elements['address-form'].fire('submit')
+    assert.equal(page.elements['code-form'].hidden, true, 'no code form')
+    assert.equal(page.elements['address-form'].hidden, false)
+    assert.equal(page.elements.message.textContent, text)
+  }
+})

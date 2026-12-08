@@ -640,25 +640,16 @@ void test(
       await page.goto(bare)
       await page.fill('#address', OWNER)
       await page.click('#address-form button')
-      // The service refuses the parameterless request; the answer has no
-      // challenge id, and the page still shows only the generic message.
+      // The service refuses the parameterless request with a 400, and the
+      // page says something went wrong, stays on the start form and never
+      // offers a code form for a challenge that does not exist.
       await page.waitForFunction(() => {
         const message = document.getElementById('message')
         if (message === null)
           throw new TypeError('the message element is missing')
-        return message.textContent.includes('a code is on its way')
+        return message.textContent.includes('Something went wrong')
       })
-      await page.waitForSelector('#code-form:not([hidden])')
-      // Entering any code goes to an empty challenge id and is refused;
-      // the page says so generically and does not navigate.
-      await page.fill('#code', '000000')
-      await page.click('#code-form button[type="submit"]')
-      await page.waitForFunction(() => {
-        const message = document.getElementById('message')
-        if (message === null)
-          throw new TypeError('the message element is missing')
-        return message.textContent.includes('did not work')
-      })
+      await page.waitForSelector('#code-form[hidden]')
       assert.equal(page.url(), bare, 'the page never navigated')
       assert.equal(w.mailer.attempts.length, 0, 'no mail was attempted')
       assert.deepEqual(

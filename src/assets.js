@@ -83,6 +83,14 @@ export const PAGE_JS = `(() => {
       });
       startKey = '';
       const data = await res.json();
+      if (res.status === 429) {
+        message.textContent = 'Please wait a little before asking for another code.';
+        return;
+      }
+      if (!res.ok) {
+        message.textContent = 'Something went wrong. Please try again.';
+        return;
+      }
       // Same message either way: the response never says whether the
       // address is on the list (R3).
       challengeId = data.challengeId || '';
