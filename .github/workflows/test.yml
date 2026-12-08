@@ -127,6 +127,7 @@ jobs:
     needs: [test, webkit]
     if: always()
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - env:
           TEST_RESULT: ${{ needs.test.result }}
@@ -172,6 +173,7 @@ jobs:
   plan:
     name: Mutation plan
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       verdict: ${{ steps.classify.outputs.verdict }}
       base_sha: ${{ steps.classify.outputs.base_sha }}
