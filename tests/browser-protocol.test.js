@@ -374,6 +374,178 @@ void test(
   }
 )
 
+// The page shows its own message when the final step is refused: a wrong
+// code, a refused creation and aborted requests each show a generic
+// message, and the page never navigates away.
+void test(
+  'real browser: a refused final step shows the sign-in failed message and does not navigate',
+  { skip: ENGINE ? false : 'set SALUTANT_BROWSER=webkit or chromium to run' },
+  async () => {
+    const playwright = await import('playwright')
+    assert.ok(ENGINE, 'SALUTANT_BROWSER names the engine')
+    const launcher = launcherFor(playwright, ENGINE)
+    const dir = mkdtempSync(join(tmpdir(), 'salutant-cert-'))
+    const w = await makeWorld()
+    /** @type {import('node:https').Server | undefined} */
+    let server
+    let browser
+    try {
+      execFileSync(
+        'openssl',
+        [
+          'req',
+          '-x509',
+          '-newkey',
+          'ec',
+          '-pkeyopt',
+          'ec_paramgen_curve:prime256v1',
+          '-nodes',
+          '-keyout',
+          join(dir, 'k.pem'),
+          '-out',
+          join(dir, 'c.pem'),
+          '-days',
+          '1',
+          '-subj',
+          '/CN=localhost',
+          '-addext',
+          'subjectAltName=DNS:localhost'
+        ],
+        { stdio: 'ignore' }
+      )
+      server = https.createServer(
+        {
+          key: readFileSync(join(dir, 'k.pem')),
+          cert: readFileSync(join(dir, 'c.pem'))
+        },
+        (req, res) => {
+          void (async () => {
+            const chunks = []
+            for await (const c of req) chunks.push(c)
+            const hasBody = !['GET', 'HEAD'].includes(req.method ?? '')
+            const out = await w.worker.fetch(
+              new Request(
+                `https://localhost:${String(portOf(server))}${String(req.url)}`,
+                {
+                  ...(req.method === undefined ? {} : { method: req.method }),
+                  headers: Object.fromEntries(
+                    Object.entries(req.headers).map(([name, value]) => [
+                      name,
+                      String(value)
+                    ])
+                  ),
+                  ...(hasBody ? { body: Buffer.concat(chunks) } : {})
+                }
+              )
+            )
+            const cookies = out.headers.getSetCookie()
+            for (const [k, v] of out.headers)
+              if (k !== 'set-cookie') res.setHeader(k, v)
+            if (cookies.length) res.setHeader('set-cookie', cookies)
+            res.statusCode = out.status
+            res.end(Buffer.from(await out.arrayBuffer()))
+          })()
+        }
+      )
+      await new Promise((resolve) =>
+        server?.listen(0, '127.0.0.1', () => {
+          resolve(undefined)
+        })
+      )
+      const origin = `https://localhost:${String(portOf(server))}`
+      browser = await launcher.launch()
+      const context = await browser.newContext({ ignoreHTTPSErrors: true })
+      const page = await context.newPage()
+      const start = `${origin}/?app=${encodeURIComponent(APP_ORIGIN)}&state=${'x'.repeat(24)}`
+      await page.goto(start)
+      await page.fill('#address', OWNER)
+      await page.click('#address-form button')
+      await page.waitForSelector('#code-form:not([hidden])')
+      await w.service.drain()
+      await page.fill('#code', '000000')
+      await page.click('#code-form button[type="submit"]')
+      await page.waitForFunction(() => {
+        const message = document.getElementById('message')
+        if (message === null)
+          throw new TypeError('the message element is missing')
+        return (
+          message.textContent ===
+          'That code did not work. Check it and try again.'
+        )
+      })
+      assert.equal(page.url(), start, 'the page did not navigate')
+      // The page's two network failure paths: an aborted challenge request
+      // and an aborted verify request each show the generic failure message
+      // without navigating.
+      await page.route('**/v1/challenges', (route) => route.abort())
+      await page.goto(start)
+      await page.fill('#address', OWNER)
+      await page.click('#address-form button')
+      await page.waitForFunction(() => {
+        const message = document.getElementById('message')
+        if (message === null)
+          throw new TypeError('the message element is missing')
+        return message.textContent === 'Something went wrong. Please try again.'
+      })
+      assert.equal(page.url(), start, 'the page did not navigate')
+      await page.unroute('**/v1/challenges')
+      // A refused creation response (rate limited, no challengeId) keeps the
+      // uniform message; the empty challenge then fails at verify like any
+      // wrong code, without navigating.
+      await page.route('**/v1/challenges', (route) =>
+        route.fulfill({
+          status: 429,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: 'rate_limited' })
+        })
+      )
+      await page.goto(start)
+      await page.fill('#address', OWNER)
+      await page.click('#address-form button')
+      await page.waitForFunction(() => {
+        const message = document.getElementById('message')
+        if (message === null)
+          throw new TypeError('the message element is missing')
+        return (
+          message.textContent === 'If we can sign you in, a code is on its way.'
+        )
+      })
+      await page.fill('#code', '000000')
+      await page.click('#code-form button[type="submit"]')
+      await page.waitForFunction(() => {
+        const message = document.getElementById('message')
+        if (message === null)
+          throw new TypeError('the message element is missing')
+        return (
+          message.textContent ===
+          'That code did not work. Check it and try again.'
+        )
+      })
+      assert.equal(page.url(), start, 'the page did not navigate')
+      await page.unroute('**/v1/challenges')
+      await page.goto(start)
+      await page.fill('#address', OWNER)
+      await page.click('#address-form button')
+      await page.waitForSelector('#code-form:not([hidden])')
+      await w.service.drain()
+      await page.route('**/v1/challenges/*/verify', (route) => route.abort())
+      await page.fill('#code', sentCode(w.mailer))
+      await page.click('#code-form button[type="submit"]')
+      await page.waitForFunction(() => {
+        const message = document.getElementById('message')
+        if (message === null)
+          throw new TypeError('the message element is missing')
+        return message.textContent === 'Something went wrong. Please try again.'
+      })
+      assert.equal(page.url(), start, 'the page did not navigate')
+    } finally {
+      if (browser) await browser.close()
+      if (server) server.close()
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+)
+
 // The page served without its launch parameters (a bookmark, a shared
 // link, a stripped redirect) must still fail safe: the empty-parameter
 // fallbacks run, the service refuses the parameterless request, and the
