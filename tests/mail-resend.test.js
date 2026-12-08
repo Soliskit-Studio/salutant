@@ -282,14 +282,18 @@ void test('an accepted response rejects if the send record disappeared while awa
   assert.equal(f.calls.length, 1)
 })
 
-void test('reconcile stays unknown for a send record without a usable recipient or attempt time', async () => {
+void test('reconcile stays unknown for a send record without a usable recipient hash or attempt time', async () => {
   const f = stubFetch([])
   const a = adapter(f)
   a.sends.set('req-x', {
-    payload: { to: 5, subject: MSG.subject },
+    toHash: 5,
+    subject: MSG.subject,
     attemptedAtMs: Date.now()
   })
-  a.sends.set('req-y', { payload: { to: [MSG.to], subject: MSG.subject } })
+  a.sends.set('req-y', {
+    toHash: await a.addressHash(MSG.to),
+    subject: MSG.subject
+  })
   assert.deepEqual(await a.reconcile('req-x'), { state: 'unknown' })
   assert.deepEqual(await a.reconcile('req-y'), { state: 'unknown' })
   assert.equal(f.calls.length, 0)
@@ -314,11 +318,100 @@ void test('reconcile settles a match when recipient fields are plain strings', a
   ])
   const a = adapter(f)
   a.sends.set('req-z', {
-    payload: { to: MSG.to, subject: MSG.subject },
+    toHash: await a.addressHash(MSG.to),
+    subject: MSG.subject,
     attemptedAtMs: Date.now()
   })
   assert.deepEqual(await a.reconcile('req-z'), {
     state: 'sent',
     providerId: 'prov-3'
   })
+})
+
+void test('a send record keeps no readable address or code', async () => {
+  const f = stubFetch([{ status: 200, body: { id: 'prov-1' } }])
+  const a = adapter(f)
+  assert.deepEqual(await a.send(MSG), {
+    outcome: 'accepted',
+    providerId: 'prov-1'
+  })
+  const record = a.sends.get(MSG.requestId)
+  assert.ok(record)
+  const kept = JSON.stringify(record)
+  assert.ok(!kept.includes(MSG.to), 'no readable address in the record')
+  assert.ok(!kept.includes('123456'), 'no readable code in the record')
+  // The provider call still carries the address and code; only the
+  // record is stripped.
+  assert.ok((f.calls[0].body ?? '').includes(MSG.to))
+})
+
+void test('a send drops records past the 24 hour address-linked state deadline', async () => {
+  const f = stubFetch([{ status: 200, body: { id: 'prov-1' } }])
+  const a = adapter(f)
+  a.sends.set('req-old', {
+    toHash: await a.addressHash(MSG.to),
+    subject: MSG.subject,
+    attemptedAtMs: Date.now() - 25 * 3_600_000
+  })
+  a.sends.set('req-fresh', {
+    toHash: await a.addressHash(MSG.to),
+    subject: MSG.subject,
+    attemptedAtMs: Date.now()
+  })
+  await a.send({ ...MSG, requestId: 'req-new' })
+  assert.equal(a.sends.has('req-old'), false)
+  assert.equal(a.sends.has('req-fresh'), true)
+  assert.equal(a.sends.has('req-new'), true)
+})
+
+void test('reconcile drops the record once the send is settled', async () => {
+  const f = stubFetch([
+    { status: 200, body: { id: 'prov-1' } },
+    { status: 200, body: {} }
+  ])
+  const a = adapter(f)
+  await a.send(MSG)
+  assert.deepEqual(await a.reconcile('req-1'), {
+    state: 'sent',
+    providerId: 'prov-1'
+  })
+  assert.equal(a.sends.has('req-1'), false)
+})
+
+void test('reconcile drops the record when the provider record is absent', async () => {
+  const f = stubFetch([
+    { status: 200, body: { id: 'prov-1' } },
+    { status: 404, body: {} }
+  ])
+  const a = adapter(f)
+  await a.send(MSG)
+  assert.deepEqual(await a.reconcile('req-1'), { state: 'absent' })
+  assert.equal(a.sends.has('req-1'), false)
+})
+
+void test('reconcile drops the record when the sent list settles the send', async () => {
+  const f = stubFetch([
+    { throw: 'timeout' },
+    {
+      status: 200,
+      body: {
+        object: 'list',
+        data: [
+          {
+            id: 'prov-9',
+            to: [MSG.to],
+            subject: MSG.subject,
+            created_at: new Date().toISOString()
+          }
+        ]
+      }
+    }
+  ])
+  const a = adapter(f)
+  assert.deepEqual(await a.send(MSG), { outcome: 'uncertain' })
+  assert.deepEqual(await a.reconcile('req-1'), {
+    state: 'sent',
+    providerId: 'prov-9'
+  })
+  assert.equal(a.sends.has('req-1'), false)
 })

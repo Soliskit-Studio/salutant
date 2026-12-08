@@ -17,7 +17,13 @@
 // protection for that single call only (Resend keeps a key for 24h);
 // reconcile never relies on it and never issues a POST.
 
+import { hmacSha256, importHmacKey, toBase64Url } from './crypto.js'
+
 const BASE_URL = 'https://api.resend.com'
+
+// Send records are address-linked state, which holds only a hash and
+// has a 24 hour cleanup deadline (R6). The sweep runs on each send.
+const RECORD_TTL_MS = 24 * 3_600_000
 
 /**
  * @typedef {{ outcome: 'accepted', providerId: string }
@@ -51,8 +57,26 @@ export class ResendMailAdapter {
     this.from = from
     this.fetchImpl = fetchImpl
     this.timeoutMs = timeoutMs
-    /** @type {Map<string, { payload: object, providerId?: string, attemptedAtMs?: number }>} */
-    this.sends = new Map() // requestId -> { payload, providerId?, attemptedAtMs? }
+    /** @type {Map<string, { toHash: string, subject: string, attemptedAtMs: number, providerId?: string }>} */
+    this.sends = new Map() // requestId -> { toHash, subject, attemptedAtMs, providerId? }
+    // Per-instance key for the address hashes in sends. It never
+    // leaves memory, so the records hold no readable address.
+    this.addressKeyBytes = globalThis.crypto.getRandomValues(new Uint8Array(32))
+    /** @type {Promise<CryptoKey> | null} */
+    this.addressKeyPromise = null
+  }
+
+  // Keyed hash of a recipient address for the send records. The code
+  // and the address are never kept as readable text (R2, R6).
+  /**
+   * @param {string} to
+   * @returns {Promise<string>}
+   */
+  async addressHash(to) {
+    if (this.addressKeyPromise === null) {
+      this.addressKeyPromise = importHmacKey(this.addressKeyBytes)
+    }
+    return toBase64Url(await hmacSha256(await this.addressKeyPromise, to))
   }
 
   /**
@@ -62,7 +86,15 @@ export class ResendMailAdapter {
   async send({ requestId, to, subject, text }) {
     if (!requestId) throw new Error('adapter contract: requestId is required')
     const payload = { from: this.from, to: [to], subject, text }
-    this.sends.set(requestId, { payload, attemptedAtMs: Date.now() })
+    const now = Date.now()
+    for (const [id, rec] of this.sends) {
+      if (now - rec.attemptedAtMs > RECORD_TTL_MS) this.sends.delete(id)
+    }
+    this.sends.set(requestId, {
+      toHash: await this.addressHash(to),
+      subject,
+      attemptedAtMs: now
+    })
     let res
     try {
       res = await this.fetchImpl(`${BASE_URL}/emails`, {
@@ -101,18 +133,13 @@ export class ResendMailAdapter {
   static MATCH_WINDOW_MS = 60_000
 
   /**
-   * @param {{ payload: object, attemptedAtMs?: number }} record
+   * @param {{ toHash: string, subject: string, attemptedAtMs: number }} record
    * @returns {Promise<ReconcileResult>}
    */
   async findInSentList(record) {
-    const payload = /** @type {{ to?: unknown, subject?: unknown }} */ (
-      record.payload
-    )
-    const to = /** @type {unknown} */ (
-      Array.isArray(payload.to) ? payload.to[0] : payload.to
-    )
+    const toHash = record.toHash
     const attempted = record.attemptedAtMs
-    if (typeof to !== 'string' || typeof attempted !== 'number') {
+    if (typeof toHash !== 'string' || typeof attempted !== 'number') {
       return { state: 'unknown' }
     }
     let res
@@ -131,8 +158,9 @@ export class ResendMailAdapter {
     const data = /** @type {{ data?: unknown }} */ (body).data
     if (!Array.isArray(data)) return { state: 'unknown' }
     const list = /** @type {unknown[]} */ (data)
-    const matches = list.filter((entry) => {
-      if (typeof entry !== 'object' || entry === null) return false
+    const matches = []
+    for (const entry of list) {
+      if (typeof entry !== 'object' || entry === null) continue
       const e =
         /** @type {{ to?: unknown, subject?: unknown, created_at?: unknown, id?: unknown }} */ (
           entry
@@ -140,14 +168,18 @@ export class ResendMailAdapter {
       const entryTo = /** @type {unknown} */ (
         Array.isArray(e.to) ? e.to[0] : e.to
       )
-      if (entryTo !== to || e.subject !== payload.subject) return false
-      if (typeof e.id !== 'string') return false
+      if (e.subject !== record.subject) continue
+      if (typeof e.id !== 'string') continue
       const created = Date.parse(String(e.created_at))
-      return (
-        Number.isFinite(created) &&
-        Math.abs(created - attempted) <= ResendMailAdapter.MATCH_WINDOW_MS
-      )
-    })
+      if (
+        !Number.isFinite(created) ||
+        Math.abs(created - attempted) > ResendMailAdapter.MATCH_WINDOW_MS
+      ) {
+        continue
+      }
+      if ((await this.addressHash(String(entryTo))) !== toHash) continue
+      matches.push(e)
+    }
     if (matches.length !== 1) return { state: 'unknown' }
     const only = /** @type {{ id: string }} */ (matches[0])
     return { state: 'sent', providerId: only.id }
@@ -171,8 +203,14 @@ export class ResendMailAdapter {
       } catch {
         return { state: 'unknown' }
       }
-      if (res.ok) return { state: 'sent', providerId: record.providerId }
-      if (res.status === 404) return { state: 'absent' }
+      if (res.ok) {
+        this.sends.delete(requestId)
+        return { state: 'sent', providerId: record.providerId }
+      }
+      if (res.status === 404) {
+        this.sends.delete(requestId)
+        return { state: 'absent' }
+      }
       return { state: 'unknown' }
     }
     // No provider id from the send: read the provider's sent list and
@@ -182,6 +220,7 @@ export class ResendMailAdapter {
     // this never re-sends.
     if (record === undefined) return { state: 'unknown' }
     const settled = await this.findInSentList(record)
+    if (settled.state === 'sent') this.sends.delete(requestId)
     return settled
   }
 

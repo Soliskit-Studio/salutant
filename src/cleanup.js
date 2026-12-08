@@ -66,5 +66,7 @@ export function purgeRecords(service, now) {
  * @param {import('./service.js').SalutantService} service
  */
 export async function drainSends(service) {
-  await Promise.allSettled(service.pendingSends)
+  const pending = service.pendingSends
+  service.pendingSends = []
+  await Promise.allSettled(pending)
 }

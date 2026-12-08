@@ -653,3 +653,21 @@ void test('a cookie that is missing, empty or for another id is read as no bindi
     assert.deepEqual(await res.json(), { error: 'invalid_or_expired_code' })
   }
 })
+
+void test('drain empties the tracked send promises', async () => {
+  const w = await makeWorld()
+  const browser = new BrowserSession(w)
+  const start = await w.app.startSignIn()
+  await readCreated(
+    await browser.postChallenge({ address: OWNER, stateId: start.stateId })
+  )
+  assert.equal(w.service.pendingSends.length, 1)
+  await w.service.drain()
+  assert.equal(w.service.pendingSends.length, 0)
+  // A later challenge tracks its own send the same way.
+  const again = await w.app.startSignIn()
+  await readCreated(
+    await browser.postChallenge({ address: OWNER, stateId: again.stateId })
+  )
+  assert.equal(w.service.pendingSends.length, 1)
+})
