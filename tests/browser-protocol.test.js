@@ -510,11 +510,11 @@ void test(
           'Please wait a little before asking for another code.'
         )
       })
-      assert.equal(
-        await page.$eval('#code-form', (el) => el.hidden),
-        true,
-        'a refused start offers no code form'
-      )
+      await page.waitForFunction(() => {
+        const form = document.getElementById('code-form')
+        if (form === null) throw new TypeError('the code form is missing')
+        return form.hidden
+      })
       assert.equal(page.url(), start, 'the page did not navigate')
       await page.unroute('**/v1/challenges')
       await page.goto(start)
@@ -643,11 +643,11 @@ void test(
           throw new TypeError('the message element is missing')
         return message.textContent.includes('Something went wrong')
       })
-      assert.equal(
-        await page.$eval('#code-form', (el) => el.hidden),
-        true,
-        'a refused start offers no code form'
-      )
+      await page.waitForFunction(() => {
+        const form = document.getElementById('code-form')
+        if (form === null) throw new TypeError('the code form is missing')
+        return form.hidden
+      })
       assert.equal(page.url(), bare, 'the page never navigated')
       assert.equal(w.mailer.attempts.length, 0, 'no mail was attempted')
       assert.deepEqual(
