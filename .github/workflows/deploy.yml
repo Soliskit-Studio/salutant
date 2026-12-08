@@ -87,26 +87,22 @@ jobs:
               ;;
             RERUN)
               echo "Confirmed: CODE_HMAC_KEY, STATE_HMAC_KEY and EPOCH all present on the worker; reruns reuse them."
-              echo "first_run=false" >> "$GITHUB_OUTPUT"
               ;;
             *)
               echo "Could not confirm worker state (HTTP $http_code). Stopping rather than guessing."
               exit 1
               ;;
           esac
-      - name: Build the secrets file (first run also generates the HMAC secrets)
+      - name: Build the secrets file
         shell: bash
         env:
-          FIRST_RUN: ${{ steps.state.outputs.first_run }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           MAIL_FROM: ${{ secrets.MAIL_FROM }}
-          EPOCH: ${{ secrets.EPOCH }}
           ALLOWLIST: ${{ secrets.ALLOWLIST }}
           APPS: ${{ secrets.APPS }}
         run: |
           set -euo pipefail
           node --input-type=module <<'EOF'
-          import { randomBytes } from 'node:crypto';
           import { writeFileSync } from 'node:fs';
 
           const values = {
@@ -115,20 +111,12 @@ jobs:
             ALLOWLIST: process.env.ALLOWLIST,
             APPS: process.env.APPS,
           };
-          if (process.env.FIRST_RUN === 'true') {
-            // EPOCH is planted once and preserved on reruns: the service
-            // can raise it server-side (owner restore), and a rerun must
-            // never reset it to the stale planted value.
-            values.EPOCH = process.env.EPOCH;
-            values.CODE_HMAC_KEY = randomBytes(32).toString('base64url');
-            values.STATE_HMAC_KEY = randomBytes(32).toString('base64url');
-          }
           for (const [name, value] of Object.entries(values)) {
             if (!value) throw new Error(`${name} is empty; set it in repository secrets`);
             console.log(`::add-mask::${value}`);
           }
           writeFileSync('secrets.json', JSON.stringify(values));
-          console.log(`secrets.json written: ${Object.keys(values).length} secrets, first run: ${process.env.FIRST_RUN}`);
+          console.log(`secrets.json written: ${Object.keys(values).length} secrets`);
           EOF
       # One step uploads code and secrets together. Secrets not in the file
       # are preserved from the previous version (documented), so a rerun's
