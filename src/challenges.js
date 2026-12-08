@@ -26,7 +26,8 @@ import {
   sourceOf,
   storedFields,
   withheldChallenge,
-  writeStoredField
+  writeStoredField,
+  foldAddress
 } from './service-helpers.js'
 import { resend } from './resends.js'
 
@@ -154,7 +155,7 @@ async function createChallengeBody(service, request) {
   }
 
   const address =
-    typeof fields.address === 'string' ? fields.address.trim() : ''
+    typeof fields.address === 'string' ? foldAddress(fields.address) : ''
   const app = configuredApps(service.apps).find(
     (app) => configuredAppOrigin(app) === fields.appOrigin
   )

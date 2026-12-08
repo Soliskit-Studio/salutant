@@ -17,7 +17,8 @@ import {
   readRecentSends,
   recordSend,
   storedFields,
-  writeStoredField
+  writeStoredField,
+  foldAddress
 } from './service-helpers.js'
 
 /**
@@ -39,7 +40,8 @@ export async function resend(
   // R2: a resend gives its own challenge a new code and kills only
   // that challenge's earlier code. It reuses the slot (R8) and obeys
   // the resend cooldown.
-  const address = typeof body.address === 'string' ? body.address.trim() : ''
+  const address =
+    typeof body.address === 'string' ? foldAddress(body.address) : ''
   const addressHash = await service._hmac(service._stateKey, `addr:${address}`)
 
   // R6: one synchronous step for the request counters, exactly as on

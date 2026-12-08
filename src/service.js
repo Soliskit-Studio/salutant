@@ -12,7 +12,7 @@ import { respond } from './headers.js'
 import { hmacSha256, importHmacKey, toBase64Url } from './crypto.js'
 import { drainSends, purgeRecords } from './cleanup.js'
 import { route } from './routing.js'
-import { isEpoch, writeStoredField } from './service-helpers.js'
+import { foldAddress, isEpoch, writeStoredField } from './service-helpers.js'
 
 export {
   codeHmacMessage,
@@ -60,7 +60,7 @@ export class SalutantService {
     store,
     mailer,
     epochSource,
-    allowlist, // exact addresses from service settings; never in the repo
+    allowlist, // addresses from service settings, case-folded; never in the repo
     apps, // [{ origin, callbackUrl }] exact matches only, no wildcards
     serviceOrigin, // e.g. https://salutant.example.test in the mock
     codeHmacKeyBytes, // a service secret in production
@@ -72,7 +72,9 @@ export class SalutantService {
     this.store = store
     this.mailer = mailer
     this.epochSource = epochSource
-    this.allowlist = new Set(allowlist)
+    this.allowlist = new Set(
+      [...(allowlist ?? [])].map((a) => foldAddress(String(a)))
+    )
     this.apps = apps
     this.serviceOrigin = serviceOrigin
     this.clock = clock

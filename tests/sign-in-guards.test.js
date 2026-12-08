@@ -243,3 +243,42 @@ void test('a correct code and cookie with a different address is refused and cou
   assert.equal(challenge.attempts, 1, 'one wrong try counted')
   assert.equal(challenge.state, 'open', 'the challenge is not consumed')
 })
+
+void test('a case variation of a listed address still signs in', async () => {
+  // The allowlist holds owner@example.test; the visitor types case
+  // variations at the start, verify and resend steps.
+  const w = await makeWorld()
+  const browser = new BrowserSession(w)
+  const start = await w.app.startSignIn()
+  const created = await readCreated(
+    await browser.postChallenge({
+      address: 'Owner@Example.Test',
+      stateId: start.stateId
+    })
+  )
+  await w.service.drain()
+  const code = w.mailer.lastCode()
+  assert.ok(code, 'a code is sent for the case variation')
+  const verified = await readVerified(
+    await browser.verify({
+      challengeId: created.challengeId,
+      code,
+      address: 'OWNER@example.test'
+    })
+  )
+  assert.ok(verified.code, 'proof issued for the case variation')
+})
+
+void test('an unlisted address with a listed-looking case still gets no code', async () => {
+  // Case folding never widens the list: a different address that only
+  // shares letters is still unlisted.
+  const w = await makeWorld()
+  const browser = new BrowserSession(w)
+  const start = await w.app.startSignIn()
+  await browser.postChallenge({
+    address: 'OWNER@example.test.evil',
+    stateId: start.stateId
+  })
+  await w.service.drain()
+  assert.equal(w.mailer.outbox.length, 0)
+})
