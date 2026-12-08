@@ -17,6 +17,7 @@ import {
   readRecentSends,
   recordSend,
   storedFields,
+  storedString,
   writeStoredField,
   foldAddress
 } from './service-helpers.js'
@@ -110,6 +111,13 @@ export async function resend(
       challengeId: randomId(16)
     })
   }
+  // Membership comes from the live allowlist, not the flag stored at
+  // creation: a removed address keeps the uniform ok answer but gets
+  // no mail, exactly like an unlisted one.
+  const listedNow =
+    (await service._listedAddress(
+      storedString(storedFields(peek).addressHash)
+    )) !== null
   const verdict = service.store.transact((s) => {
     const c = s.getRef(`challenge:${String(storedFields(peek).id)}`)
     if (
@@ -124,7 +132,7 @@ export async function resend(
       service.config.resendCooldownMs
     )
       return 'cooldown'
-    if (storedFields(c).listed) {
+    if (listedNow) {
       const overBudget =
         readRecentSends(s, storedFields(c).addressHash, now) >=
           service.config.sendsPerAddressPer30Minutes ||
@@ -153,7 +161,7 @@ export async function resend(
       epoch,
       outcome: 'pending'
     })
-    if (storedFields(c).listed) {
+    if (listedNow) {
       recordSend(
         s,
         storedFields(c).addressHash,
@@ -192,7 +200,7 @@ export async function resend(
       challengeId: storedFields(peek).id
     })
   }
-  if (storedFields(peek).listed) {
+  if (listedNow) {
     service.pendingSends.push(service._sendCode(requestId, address, code))
   }
   service.log('resend', 'accepted', sourceHash)

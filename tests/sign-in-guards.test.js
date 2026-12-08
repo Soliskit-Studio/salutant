@@ -282,3 +282,35 @@ void test('an unlisted address with a listed-looking case still gets no code', a
   await w.service.drain()
   assert.equal(w.mailer.outbox.length, 0)
 })
+
+void test('a removed address stops verifying and getting mail at once', async () => {
+  // The owner removes the address from the settings while a sign-in is
+  // open (a redeploy stands in as clearing the live set): verify then
+  // answers the generic rejection and resend mails nothing.
+  const w = await makeWorld()
+  const browser = new BrowserSession(w)
+  const start = await w.app.startSignIn()
+  const created = await readCreated(
+    await browser.postChallenge({ address: OWNER, stateId: start.stateId })
+  )
+  await w.service.drain()
+  const code = w.mailer.lastCode()
+  assert.ok(code, 'a code was mailed while the address was listed')
+  w.service.allowlist.clear()
+  const res = await browser.verify({
+    challengeId: created.challengeId,
+    code,
+    address: OWNER
+  })
+  assert.deepEqual(await res.json(), { error: 'invalid_or_expired_code' })
+  w.advance(61_000)
+  const before = w.mailer.outbox.length
+  const resend = await browser.resend({
+    challengeId: created.challengeId,
+    address: OWNER
+  })
+  // An ok resend is the 200; every refusal is an error status.
+  assert.equal(resend.status, 200)
+  await w.service.drain()
+  assert.equal(w.mailer.outbox.length, before, 'no mail to the removed address')
+})

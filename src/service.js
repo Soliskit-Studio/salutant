@@ -131,6 +131,21 @@ export class SalutantService {
     return toBase64Url(await hmacSha256(key, message))
   }
 
+  // Membership is read from the live allowlist each time: an address
+  // removed from the settings stops verifying and getting mail at
+  // once, without waiting for the epoch to rise.
+  /**
+   * @param {string} addressHash
+   * @returns {Promise<string | null>}
+   */
+  async _listedAddress(addressHash) {
+    for (const address of this.allowlist) {
+      if ((await this._hmac(this._stateKey, `addr:${address}`)) === addressHash)
+        return address
+    }
+    return null
+  }
+
   /** @returns {Promise<number>} */
   async _epochOrClosed() {
     // R14: if the epoch cannot be read, the service stays closed.
