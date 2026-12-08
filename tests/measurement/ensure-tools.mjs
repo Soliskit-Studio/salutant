@@ -1,18 +1,18 @@
 // Makes the pinned measurement tools present before lint and type checks.
-// tools.json stays the only source of the pins. Anything missing or at a
-// different version is installed with npm install --no-save, so no
-// package.json entry and no lockfile change. Browsers are not fetched. The
-// joined install specs are built here so no file in the tree carries an
-// address-shaped string (logging-hygiene scan).
-import { spawnSync } from 'node:child_process'
+// The pins live in package.json devDependencies and the lockfile, and CI
+// runs npm ci, so anything missing or at a different version here means
+// the local install is stale: fail with the reprovision command instead
+// of installing past the lockfile. Browsers are not fetched.
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const root = join(here, '..', '..')
-/** @type {{ tools: Record<string, string> }} */
-const manifest = JSON.parse(readFileSync(join(here, 'tools.json'), 'utf8'))
+/** @type {{ devDependencies: Record<string, string> }} */
+const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
+
+const tools = ['playwright', 'v8-to-istanbul', 'istanbul-lib-coverage']
 
 /**
  * @param {string} name
@@ -32,14 +32,12 @@ function installedVersion(name) {
   }
 }
 
-const entries = Object.entries(manifest.tools)
-const stale = entries.filter(([name, pin]) => installedVersion(name) !== pin)
+const stale = tools.filter(
+  (name) => installedVersion(name) !== manifest.devDependencies[name]
+)
 if (stale.length > 0) {
-  const specs = entries.map(([name, pin]) => `${name}@${pin}`)
-  const install = spawnSync(
-    'npm',
-    ['install', '--no-save', '--no-audit', '--no-fund', ...specs],
-    { cwd: root, stdio: 'inherit' }
+  console.error(
+    `measurement tools missing or stale (${stale.join(', ')}); run: npm ci`
   )
-  if (install.status !== 0) process.exit(install.status ?? 1)
+  process.exit(1)
 }
