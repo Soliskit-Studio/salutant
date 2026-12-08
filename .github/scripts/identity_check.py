@@ -65,6 +65,24 @@ MARKER_RE = re.compile(
     re.IGNORECASE | re.MULTILINE,
 )
 
+# Trailers sit in the last paragraph of a message, after the subject and body.
+# A trailer whose key names an agent (Claude-Session:) is refused, and so is an
+# attribution trailer whose value names one (Assisted-by: Claude). Keys are
+# matched only there, so the subject ("cursor: keep focus") and prose such as
+# "Why: the chatgpt example was stale." still pass.
+AGENT_NAMES = r"(?:claude|cursor|copilot|chatgpt)"
+TRAILER_MARKER_RE = re.compile(
+    rf"^[ \t]*[\w-]*{AGENT_NAMES}[\w-]*[ \t]*:|"
+    r"^[ \t]*(?:assisted-by|signed-off-by|co-developed-by|helped-by|reviewed-by)"
+    rf"[ \t]*:[^\n]*\b{AGENT_NAMES}\b",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
+def trailer_paragraph(message: str) -> str:
+    paragraphs = re.split(r"\n[ \t]*\n", message.strip("\n"))
+    return paragraphs[-1] if len(paragraphs) > 1 else ""
+
 
 def fail(why: str) -> NoReturn:
     print(f"identity-check FAILED: {why}")
@@ -171,7 +189,9 @@ def check_commit(sha: str, raw: str) -> list[tuple[str, str, str]]:
             )
         elif not IDENT_LINE_RE.match(fields[key]):
             problems.append((sha, key, fields[key]))
-    if MARKER_RE.search(message):
+    if MARKER_RE.search(message) or TRAILER_MARKER_RE.search(
+        trailer_paragraph(message)
+    ):
         problems.append((sha, "message", "agent-origin marker"))
     return problems
 

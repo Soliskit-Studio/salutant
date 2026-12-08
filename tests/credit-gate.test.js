@@ -35,6 +35,12 @@ const refused = [
   'Add a thing\n\nmade by copilot',
   'Add a thing\n\n> * Generated-with Claude',
   'Add a thing\n\nSent from noreply@openai.com',
+  'Add a thing\n\nClaude-Session: abc123',
+  'Add a thing\n\nWhy: stale\n\nAssisted-by: Claude',
+  'Add a thing\n\nSigned-off-by: Claude <claude@example.test>',
+  'Add a thing\n\nCo-developed-by: Copilot',
+  'Add a thing\n\nHelped-by: ChatGPT',
+  'Add a thing\n\nReviewed-by: Cursor',
   'Add a thing \u{1F916}',
   'Add a thing\n\nGenerated with \u{1F916} Cursor'
 ]
@@ -45,7 +51,11 @@ const allowed = [
   'Add a thing\n\nGenerated with the build script',
   'Add a thing\n\nThe test was made by hand, with a cursor test.',
   'Add a thing\n\nNot co-authored-by anyone in prose',
-  'Plain message'
+  'Plain message',
+  'cursor: keep focus\n\nWhy: the subject names a tool.',
+  'Add a thing\n\nSigned-off-by: David Solis <doze.inept.0n@icloud.com>',
+  'Add a thing\n\nAssisted-by: a colleague',
+  'Add a thing\n\nThe claude: line is prose in the first paragraph.\n\nTags: None'
 ]
 
 for (const message of refused) {
