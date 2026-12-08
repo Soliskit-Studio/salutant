@@ -5,3 +5,4 @@ tests/measurement/fixtures/fixture-src.js
 .stryker-tmp/
 __pycache__/
 *.pyc
+reports/
