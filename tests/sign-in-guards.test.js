@@ -314,3 +314,26 @@ void test('a removed address stops verifying and getting mail at once', async ()
   await w.service.drain()
   assert.equal(w.mailer.outbox.length, before, 'no mail to the removed address')
 })
+
+void test('a state id that is not 43 base64url characters is refused at the start and stores nothing', async () => {
+  const w = await makeWorld()
+  const browser = new BrowserSession(w)
+  const refused = [
+    'a'.repeat(42),
+    'a'.repeat(44),
+    `${'a'.repeat(42)}=`,
+    `${'a'.repeat(42)}+`,
+    `${'a'.repeat(42)}/`,
+    `${'a'.repeat(42)}!`
+  ]
+  for (const stateId of refused) {
+    const res = await browser.postChallenge({ address: OWNER, stateId })
+    assert.equal(res.status, 400, stateId)
+  }
+  assert.equal(w.store.keysWithPrefix('challenge:').length, 0)
+  const ok = await browser.postChallenge({
+    address: OWNER,
+    stateId: `${'a'.repeat(41)}-_`
+  })
+  assert.equal(ok.status, 200)
+})

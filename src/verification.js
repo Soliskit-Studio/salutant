@@ -45,6 +45,20 @@ function wrongKind(c) {
 // check, compare, and either consume or count a wrong try, with no wait in between.
 // A rejected challenge or code gives one generic error (R2).
 /**
+ * A stored state that cannot be decoded is a mismatch, never an error, so
+ * redeem answers 400 and not 500.
+ * @param {string} verifierHash
+ * @param {string} stored
+ */
+function sameState(verifierHash, stored) {
+  try {
+    return timingSafeEqual(fromBase64Url(verifierHash), fromBase64Url(stored))
+  } catch {
+    return false
+  }
+}
+
+/**
  * @param {import('./service.js').SalutantService} service
  * @param {Request} request
  * @param {string} challengeId
@@ -269,10 +283,7 @@ export async function redeem(service, request) {
     if (
       Number(storedFields(r).expiresAtMs) <= now ||
       storedFields(r).epoch !== epoch ||
-      !timingSafeEqual(
-        fromBase64Url(verifierHash),
-        fromBase64Url(storedString(storedFields(r).stateId))
-      )
+      !sameState(verifierHash, storedString(storedFields(r).stateId))
     )
       return { ok: false }
     return { ok: true, addressHash: storedFields(r).addressHash }
