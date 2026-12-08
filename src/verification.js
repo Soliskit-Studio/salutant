@@ -22,7 +22,8 @@ import {
   sourceOf,
   storedFields,
   storedString,
-  writeStoredField
+  writeStoredField,
+  foldAddress
 } from './service-helpers.js'
 
 const GENERIC_VERIFY_ERROR = 'invalid_or_expired_code'
@@ -59,7 +60,7 @@ export async function verify(service, request, challengeId) {
   if (body === null) throw new TypeError('request body is null')
   const fields = fieldsOf(body)
   const address =
-    typeof fields.address === 'string' ? fields.address.trim() : ''
+    typeof fields.address === 'string' ? foldAddress(fields.address) : ''
   const code = typeof fields.code === 'string' ? fields.code : ''
   const cookiePrefix = `sb_${cookieNameFragment(challengeId)}=`
   const cookie = (request.headers.get('cookie') ?? '')
@@ -244,7 +245,7 @@ export async function redeem(service, request) {
   let subject = null
   for (const address of service.allowlist) {
     if (
-      (await service._hmac(service._stateKey, `addr:${String(address)}`)) ===
+      (await service._hmac(service._stateKey, `addr:${address}`)) ===
       outcome.addressHash
     ) {
       subject = address
