@@ -123,17 +123,15 @@ void test('malformed additive operands close counter requests and stop purge at 
     [undefined, NaN]
   ]) {
     const { w } = await createdWorld()
-    const key = w.store.keysWithPrefix('counter:reqsrc:')[0]
+    const key = w.store.keysWithPrefix('counter:sendday:')[0]
     const record = counterRecord(w.store.getRef(key))
     record.count = value
-    const oldChallenges = w.store.keysWithPrefix('challenge:').length
     const response = await create(w)
     if (expected === 'reject') {
       assert.equal(response.status, 500)
       assert.equal(record.count, value, 'failure did not replace the operand')
-      assert.equal(w.store.keysWithPrefix('challenge:').length, oldChallenges)
     } else {
-      assert.equal(response.status, value === '1' ? 429 : 200)
+      assert.equal(response.status, 200)
       assert.equal(
         record.count,
         expected,
@@ -175,6 +173,43 @@ void test('malformed additive operands close counter requests and stop purge at 
         'later record was not reached'
       )
       assert.equal(w.mailer.attempts.length, 0)
+    }
+  }
+})
+
+void test('rolling request counters keep nullish defaults and raw retained values, but reject a non-array at filter use', async () => {
+  for (const shape of [
+    'null-record',
+    'null-timestamps',
+    'undefined-timestamps',
+    'values',
+    'bad'
+  ]) {
+    const { w } = await createdWorld()
+    const key = w.store.keysWithPrefix('counter:reqsrc:')[0]
+    const now = w.getNow()
+    const value =
+      shape === 'null-record'
+        ? null
+        : {
+            timestamps:
+              shape === 'null-timestamps'
+                ? null
+                : shape === 'undefined-timestamps'
+                  ? undefined
+                  : shape === 'values'
+                    ? [String(now), now - 1_800_001, null, true, []]
+                    : 'bad',
+            expiresAtMs: now + 100_000
+          }
+    w.store.set(key, value)
+    const response = await create(w)
+    assert.equal(response.status, shape === 'bad' ? 500 : 200)
+    if (shape !== 'bad') {
+      assert.deepEqual(
+        timestampsRecord(w.store.get(key)).timestamps,
+        shape === 'values' ? [String(now), now - 1_800_001, now] : [now]
+      )
     }
   }
 })

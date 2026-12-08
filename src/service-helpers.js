@@ -188,9 +188,42 @@ export function recordSend(s, addressHash, ttlMs, now) {
     expiresAtMs: now + ttlMs
   })
 }
-/** @param {number} now */
-export function hourWindow(now) {
-  return `h:${String(Math.floor(now / 3_600_000))}`
+// Rolling request counters cover (now - 1 hour, now]. Challenges and
+// resends check and bump in the same synchronous transaction, so a burst
+// that crosses a clock hour still counts toward the same hourly limit.
+const REQUEST_WINDOW_MS = 3_600_000
+/**
+ * @param {ServiceStore} s
+ * @param {string} kind
+ * @param {unknown} hash
+ * @param {number} now
+ */
+function recentRequests(s, kind, hash, now) {
+  const record = s.getRef(`counter:${kind}:${String(hash)}:rolling`)
+  const timestamps =
+    record === null || record === undefined
+      ? []
+      : (storedFields(record).timestamps ?? [])
+  if (!Array.isArray(timestamps))
+    throw new TypeError('stored timestamps do not provide filter')
+  const values = /** @type {unknown[]} */ (timestamps)
+  return values.filter((time) => Number(time) > now - REQUEST_WINDOW_MS)
+}
+/**
+ * @param {ServiceStore} s
+ * @param {string} kind
+ * @param {unknown} hash
+ * @param {number} ttlMs
+ * @param {number} now
+ */
+export function bumpRequest(s, kind, hash, ttlMs, now) {
+  const timestamps = recentRequests(s, kind, hash, now)
+  timestamps.push(now)
+  s.set(`counter:${kind}:${String(hash)}:rolling`, {
+    timestamps,
+    expiresAtMs: now + ttlMs
+  })
+  return timestamps.length
 }
 /** @param {number} now */
 export function dayWindow(now) {
