@@ -51,11 +51,18 @@ ARGS_NEW_REF = 4
 # A cat-file --batch header line is exactly "<sha> <type> <size>".
 CAT_FILE_HEADER_PARTS = 3
 
-# Agent-origin markers are refused in messages of admitted commits.
+# Agent-origin credit lines are refused in messages of admitted commits. Only
+# credit lines count, never ordinary words: a Co-authored-by or
+# Generated-with trailer, a vendor noreply address, the robot emoji, or a line
+# that starts "Generated with|by" or "Made with|by" and then names one of the
+# four agents. Ordinary prose that mentions a name, such as "keep the cursor
+# in the code field", passes.
 MARKER_RE = re.compile(
-    r"co-authored-by|generated-with|noreply@anthropic|noreply@openai|"
-    r"\bclaude\b|\bcursor\b|\bcopilot\b|\bchatgpt\b|\U0001F916",
-    re.IGNORECASE,
+    r"^[ \t]*(?:co-authored-by|generated-with)[ \t]*:|"
+    r"noreply@anthropic|noreply@openai|\U0001F916|"
+    r"^[ \t>*_\[-]*(?:generated|made)[ -](?:with|by)\b[^\n]*"
+    r"\b(?:claude|cursor|copilot|chatgpt)\b",
+    re.IGNORECASE | re.MULTILINE,
 )
 
 
