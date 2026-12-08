@@ -145,19 +145,90 @@ void test('reconcile of accepted send: 404 is absent, 5xx and network failure ar
   }
 })
 
-void test('reconcile after uncertain with no providerId is unknown and never re-sends', async () => {
+void test('reconcile after uncertain with no providerId reads the sent list and never re-sends', async () => {
   const f = stubFetch([
     { throw: 'timeout' },
-    { status: 200, body: { id: 'prov-1' } }
+    { status: 200, body: { object: 'list', data: [] } }
   ])
   const a = adapter(f)
   assert.deepEqual(await a.send(MSG), { outcome: 'uncertain' })
+  // The provider's sent list has no match for the attempt, so the send
+  // stays unknown: an empty list can be list lag.
   assert.deepEqual(await a.reconcile('req-1'), { state: 'unknown' })
-  // Contract: reconcile settles without resending. It must make no call
-  // at all here, and the only POST ever issued is the original send.
-  assert.equal(f.calls.length, 1)
+  // Contract: reconcile settles without resending. The only POST ever
+  // issued is the original send; the settle call is a read.
+  assert.equal(f.calls.length, 2)
   assert.equal(f.calls[0].method, 'POST')
   assert.equal(f.calls[0].headers.get('idempotency-key'), 'req-1')
+  assert.notEqual(f.calls[1].method, 'POST')
+  assert.match(f.calls[1].url, /\/emails\?limit=100$/)
+})
+
+void test('reconcile after uncertain settles on exactly one matching sent email', async () => {
+  const f = stubFetch([
+    { throw: 'timeout' },
+    {
+      status: 200,
+      body: {
+        object: 'list',
+        data: [
+          {
+            id: 'prov-9',
+            to: [MSG.to],
+            subject: MSG.subject,
+            created_at: new Date().toISOString()
+          }
+        ]
+      }
+    }
+  ])
+  const a = adapter(f)
+  assert.deepEqual(await a.send(MSG), { outcome: 'uncertain' })
+  assert.deepEqual(await a.reconcile('req-1'), {
+    state: 'sent',
+    providerId: 'prov-9'
+  })
+  assert.notEqual(f.calls[1].method, 'POST')
+})
+
+void test('reconcile after uncertain stays unknown when the list is ambiguous or mismatched', async () => {
+  const recent = new Date().toISOString()
+  const old = new Date(Date.now() - 2 * 3_600_000).toISOString()
+  const match = {
+    id: 'prov-1',
+    to: [MSG.to],
+    subject: MSG.subject,
+    created_at: recent
+  }
+  for (const data of [
+    [match, { ...match, id: 'prov-2' }],
+    [{ ...match, subject: 'Another subject' }],
+    [{ ...match, to: ['someone-else@example.test'] }],
+    [{ ...match, created_at: old }],
+    [{ ...match, id: 7 }],
+    'not-an-array'
+  ]) {
+    const f = stubFetch([
+      { throw: 'timeout' },
+      { status: 200, body: { object: 'list', data } }
+    ])
+    const a = adapter(f)
+    assert.deepEqual(await a.send(MSG), { outcome: 'uncertain' })
+    assert.deepEqual(await a.reconcile('req-1'), { state: 'unknown' })
+  }
+})
+
+void test('reconcile after uncertain stays unknown when the list read fails', async () => {
+  for (const handler of [
+    { status: 500, body: {} },
+    { throw: 'reset' },
+    { status: 200, rawBody: '<html>Bad Gateway</html>' }
+  ]) {
+    const f = stubFetch([{ throw: 'timeout' }, handler])
+    const a = adapter(f)
+    assert.deepEqual(await a.send(MSG), { outcome: 'uncertain' })
+    assert.deepEqual(await a.reconcile('req-1'), { state: 'unknown' })
+  }
 })
 
 void test('reconcile after accepted reads the provider record and never POSTs', async () => {
@@ -189,11 +260,14 @@ void test('a non-JSON provider body is uncertain, not accepted', async () => {
   // The provider answered 200 but the body is not JSON (a proxy or
   // outage page): no provider id can be read, so the send is uncertain
   // and reconcile has no record to settle it.
-  const f = stubFetch([{ status: 200, rawBody: '<html>Bad Gateway</html>' }])
+  const f = stubFetch([
+    { status: 200, rawBody: '<html>Bad Gateway</html>' },
+    { status: 200, body: { object: 'list', data: [] } }
+  ])
   const a = adapter(f)
   assert.deepEqual(await a.send(MSG), { outcome: 'uncertain' })
   assert.deepEqual(await a.reconcile('req-1'), { state: 'unknown' })
-  assert.equal(f.calls.length, 1)
+  assert.notEqual(f.calls[1].method, 'POST')
 })
 
 void test('an accepted response rejects if the send record disappeared while awaiting fetch', async () => {

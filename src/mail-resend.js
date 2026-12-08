@@ -9,7 +9,9 @@
 // it settles the send through reconcile(), which is strictly read-only:
 // when the provider returned an id, reconcile reads that record (GET
 // /emails/{id}) and maps it to sent / absent / unknown. Without a
-// provider id there is no provider record to read, so reconcile returns
+// provider id, reconcile reads the provider's sent list (GET /emails)
+// and settles the send when exactly one recent email matches the
+// recorded recipient, subject and attempt time; otherwise it returns
 // unknown - it never re-sends. The one POST for a send carries the
 // requestId as Resend's Idempotency-Key header as provider-side
 // protection for that single call only (Resend keeps a key for 24h);
@@ -49,8 +51,8 @@ export class ResendMailAdapter {
     this.from = from
     this.fetchImpl = fetchImpl
     this.timeoutMs = timeoutMs
-    /** @type {Map<string, { payload: object, providerId?: string }>} */
-    this.sends = new Map() // requestId -> { payload, providerId? }
+    /** @type {Map<string, { payload: object, providerId?: string, attemptedAtMs?: number }>} */
+    this.sends = new Map() // requestId -> { payload, providerId?, attemptedAtMs? }
   }
 
   /**
@@ -60,7 +62,7 @@ export class ResendMailAdapter {
   async send({ requestId, to, subject, text }) {
     if (!requestId) throw new Error('adapter contract: requestId is required')
     const payload = { from: this.from, to: [to], subject, text }
-    this.sends.set(requestId, { payload })
+    this.sends.set(requestId, { payload, attemptedAtMs: Date.now() })
     let res
     try {
       res = await this.fetchImpl(`${BASE_URL}/emails`, {
@@ -93,6 +95,64 @@ export class ResendMailAdapter {
     return { outcome: 'failed' }
   }
 
+  // A provider-side timestamp can drift from this clock, so a send
+  // matches when the provider's created_at sits within a minute of the
+  // recorded attempt in either direction.
+  static MATCH_WINDOW_MS = 60_000
+
+  /**
+   * @param {{ payload: object, attemptedAtMs?: number }} record
+   * @returns {Promise<ReconcileResult>}
+   */
+  async findInSentList(record) {
+    const payload = /** @type {{ to?: unknown, subject?: unknown }} */ (
+      record.payload
+    )
+    const to = /** @type {unknown} */ (
+      Array.isArray(payload.to) ? payload.to[0] : payload.to
+    )
+    const attempted = record.attemptedAtMs
+    if (typeof to !== 'string' || typeof attempted !== 'number') {
+      return { state: 'unknown' }
+    }
+    let res
+    try {
+      res = await this.fetchImpl(`${BASE_URL}/emails?limit=100`, {
+        headers: this.headers(),
+        signal: AbortSignal.timeout(this.timeoutMs)
+      })
+    } catch {
+      return { state: 'unknown' }
+    }
+    const body = await this.readJson(res)
+    if (!res.ok || typeof body !== 'object' || body === null) {
+      return { state: 'unknown' }
+    }
+    const data = /** @type {{ data?: unknown }} */ (body).data
+    if (!Array.isArray(data)) return { state: 'unknown' }
+    const list = /** @type {unknown[]} */ (data)
+    const matches = list.filter((entry) => {
+      if (typeof entry !== 'object' || entry === null) return false
+      const e =
+        /** @type {{ to?: unknown, subject?: unknown, created_at?: unknown, id?: unknown }} */ (
+          entry
+        )
+      const entryTo = /** @type {unknown} */ (
+        Array.isArray(e.to) ? e.to[0] : e.to
+      )
+      if (entryTo !== to || e.subject !== payload.subject) return false
+      if (typeof e.id !== 'string') return false
+      const created = Date.parse(String(e.created_at))
+      return (
+        Number.isFinite(created) &&
+        Math.abs(created - attempted) <= ResendMailAdapter.MATCH_WINDOW_MS
+      )
+    })
+    if (matches.length !== 1) return { state: 'unknown' }
+    const only = /** @type {{ id: string }} */ (matches[0])
+    return { state: 'sent', providerId: only.id }
+  }
+
   /**
    * @param {string} requestId
    * @returns {Promise<ReconcileResult>}
@@ -115,9 +175,14 @@ export class ResendMailAdapter {
       if (res.status === 404) return { state: 'absent' }
       return { state: 'unknown' }
     }
-    // No provider record to read without a providerId: the contract
-    // settles uncertain sends without resending, so this stays unknown.
-    return { state: 'unknown' }
+    // No provider id from the send: read the provider's sent list and
+    // settle only on exactly one recent match for the recorded
+    // recipient, subject and attempt time. Zero matches might be list
+    // lag and several are ambiguous, so both stay unknown. Read-only:
+    // this never re-sends.
+    if (record === undefined) return { state: 'unknown' }
+    const settled = await this.findInSentList(record)
+    return settled
   }
 
   /** @param {string} [idempotencyKey] */
