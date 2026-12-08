@@ -62,7 +62,7 @@ async function buildService(store, env) {
 // per object instance and reuses it; each request runs through the same
 // createWorker routing the local tests use, and the hourly alarm runs the
 // purge on the same single build. The alarm is the platform's private
-// scheduled invocation: no request route exposes the purge (issue #106).
+// scheduled invocation: no request route exposes the purge (R13, R6).
 const PURGE_INTERVAL_MS = 3_600_000
 
 /**
@@ -115,7 +115,7 @@ export class SalutantStoreDO extends StoreDO {
     return worker.fetch(request)
   }
 
-  // Hourly housekeeping (issue #106): deletes every record past its
+  // Hourly housekeeping (R13, R6): deletes every record past its
   // retention. Rescheduling happens even when the purge fails, so the
   // next successful run can purge eligible records; repeated failures
   // can delay cleanup.
