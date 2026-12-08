@@ -201,7 +201,7 @@ that is listed, open, delivered, within attempts, unexpired, and
 epoch-matched. Open items: withheld challenges occupy attempt slots;
 attacker-opened challenges for a listed address consume the shared
 daily send budget, and exhaustion withholds all attempts until the UTC
-day turns over; resends skip the request-rate check.
+day turns over. Resends count toward the request-rate check and answer 429 over the limit.
 
 ## 6. Response timing and processor use (R3, R11)
 
