@@ -205,7 +205,9 @@ void test('reconcile after uncertain stays unknown when the list is ambiguous or
     [{ ...match, subject: 'Another subject' }],
     [{ ...match, to: ['someone-else@example.test'] }],
     [{ ...match, created_at: old }],
+    [{ ...match, created_at: 'not-a-date' }],
     [{ ...match, id: 7 }],
+    [null],
     'not-an-array'
   ]) {
     const f = stubFetch([
@@ -278,4 +280,45 @@ void test('an accepted response rejects if the send record disappeared while awa
   })
   await assert.rejects(() => a.send(MSG), TypeError)
   assert.equal(f.calls.length, 1)
+})
+
+void test('reconcile stays unknown for a send record without a usable recipient or attempt time', async () => {
+  const f = stubFetch([])
+  const a = adapter(f)
+  a.sends.set('req-x', {
+    payload: { to: 5, subject: MSG.subject },
+    attemptedAtMs: Date.now()
+  })
+  a.sends.set('req-y', { payload: { to: [MSG.to], subject: MSG.subject } })
+  assert.deepEqual(await a.reconcile('req-x'), { state: 'unknown' })
+  assert.deepEqual(await a.reconcile('req-y'), { state: 'unknown' })
+  assert.equal(f.calls.length, 0)
+})
+
+void test('reconcile settles a match when recipient fields are plain strings', async () => {
+  const f = stubFetch([
+    {
+      status: 200,
+      body: {
+        object: 'list',
+        data: [
+          {
+            id: 'prov-3',
+            to: MSG.to,
+            subject: MSG.subject,
+            created_at: new Date().toISOString()
+          }
+        ]
+      }
+    }
+  ])
+  const a = adapter(f)
+  a.sends.set('req-z', {
+    payload: { to: MSG.to, subject: MSG.subject },
+    attemptedAtMs: Date.now()
+  })
+  assert.deepEqual(await a.reconcile('req-z'), {
+    state: 'sent',
+    providerId: 'prov-3'
+  })
 })
