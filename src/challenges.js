@@ -325,7 +325,7 @@ async function createChallengeBody(service, request) {
     // so answer with its real ids and real binding cookie - on the
     // wire this is indistinguishable from an acceptance (R3).
     service.log('challenge', verdict, sourceHash)
-    const refusedCookie = `sb_${cookieNameFragment(challengeId)}=${binding}; Path=/v1/challenges/${encodeURIComponent(challengeId)}/verify; Secure; HttpOnly; SameSite=Strict`
+    const refusedCookie = `sb_${cookieNameFragment(challengeId)}=${binding}; Path=/v1/challenges/${encodeURIComponent(challengeId)}/verify; Secure; HttpOnly; SameSite=Strict; Max-Age=1800`
     return respondAndRecord(
       200,
       { status: 'ok', requestId, challengeId },
@@ -352,7 +352,9 @@ async function createChallengeBody(service, request) {
   // HttpOnly, SameSite Strict, path-scoped to this challenge's verify
   // route. Same-origin first-party, so no third-party cookie is
   // needed (R16).
-  const setCookie = `sb_${cookieNameFragment(challengeId)}=${binding}; Path=/v1/challenges/${encodeURIComponent(challengeId)}/verify; Secure; HttpOnly; SameSite=Strict`
+  // The binding cookie dies with the code: a code lives 30 minutes
+  // from the original request, so Max-Age is 1800 seconds.
+  const setCookie = `sb_${cookieNameFragment(challengeId)}=${binding}; Path=/v1/challenges/${encodeURIComponent(challengeId)}/verify; Secure; HttpOnly; SameSite=Strict; Max-Age=1800`
   return respondAndRecord(
     200,
     { status: 'ok', requestId, challengeId },

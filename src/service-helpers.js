@@ -116,7 +116,7 @@ export function withheldChallenge(respondAndRecord) {
   const requestId = randomId(16)
   const challengeId = randomId(16)
   const binding = randomId(24)
-  const setCookie = `sb_${cookieNameFragment(challengeId)}=${binding}; Path=/v1/challenges/${encodeURIComponent(challengeId)}/verify; Secure; HttpOnly; SameSite=Strict`
+  const setCookie = `sb_${cookieNameFragment(challengeId)}=${binding}; Path=/v1/challenges/${encodeURIComponent(challengeId)}/verify; Secure; HttpOnly; SameSite=Strict; Max-Age=1800`
   return respondAndRecord(
     200,
     { status: 'ok', requestId, challengeId },
