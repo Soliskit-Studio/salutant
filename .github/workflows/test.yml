@@ -348,16 +348,14 @@ jobs:
         with:
           node-version-file: package.json
           cache: npm
-      # tsconfig.json stays excluded from the mutation sandbox, matching the
-      # unsharded baseline. Ranged shards run npm ci first so the AST check
-      # below can require espree from the lockfile; that also installs the full
-      # node_modules (including typescript) into those shards' environment, so
-      # the split-vs-unsplit qualification must compare in this same
-      # post-install environment, not against a no-node_modules baseline.
+      # tsconfig.json stays excluded from the mutation sandbox. Every shard
+      # runs npm ci first: the mutation runner and the instrumenter are
+      # devDependencies now, and the ranged-shard AST check requires espree
+      # from the lockfile, so the split-vs-unsplit qualification compares in
+      # this same post-install environment everywhere.
       - run: npm ci
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
-        if: contains(matrix.mutate, ':')
       - name: Verify line-range shards split the file exactly (AST check)
         if: contains(matrix.mutate, ':')
         shell: bash
