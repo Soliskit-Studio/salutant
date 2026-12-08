@@ -39,17 +39,16 @@ function objectFor(env) {
   )
 }
 
-void test('entry allowlist keeps null, string and array behavior and checks invalid iteration only inside service construction', async () => {
+void test('entry allowlist keeps null and array behavior and checks invalid iteration only inside service construction', async () => {
   for (const [value, expected] of [
     [null, []],
-    ['ab', ['a', 'b']],
     [[OWNER], [OWNER]]
   ]) {
     const object = objectFor(envFor({ ALLOWLIST: JSON.stringify(value) }))
     const service = await object.service()
     assert.deepEqual([...service.allowlist], expected)
   }
-  for (const value of [false, 3, {}]) {
+  for (const value of [false, 3, {}, 'ab']) {
     const object = objectFor(envFor({ ALLOWLIST: JSON.stringify(value) }))
     await assert.rejects(object.service(), /JSON value is not iterable/)
     const competing = objectFor(

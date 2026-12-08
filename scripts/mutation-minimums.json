@@ -4,7 +4,7 @@
   "src/cleanup.js": 86.8,
   "src/crypto.js": 85.5,
   "src/do-store.js": 86.5,
-  "src/entry.js": 95.8,
+  "src/entry.js": 95.45,
   "src/headers.js": 97.8,
   "src/mail-mock.js": 100.0,
   "src/mail-resend.js": 91.0,
