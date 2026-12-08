@@ -55,6 +55,7 @@ function loadPage(respond) {
     'code-form',
     'message',
     'resend',
+    'restart',
     'address',
     'code'
   ]) {
@@ -274,4 +275,30 @@ void test('a refused start keeps the visitor on the start form with the wait or 
     assert.equal(page.elements['address-form'].hidden, false)
     assert.equal(page.elements.message.textContent, text)
   }
+})
+
+void test('Start over returns to the email step with a clean slate and is ignored while a request runs', async () => {
+  const hold = deferred()
+  let attempt = 0
+  const page = loadPage(() => {
+    attempt += 1
+    if (attempt === 1) return Promise.resolve(ok({ challengeId: 'c1' }))
+    return hold.promise
+  })
+  await reachCodeStage(page)
+  assert.equal(page.elements['code-form'].hidden, false)
+  page.elements.code.value = '123456'
+  const pending = page.elements.resend.fire('click')
+  page.elements.restart.fire('click')
+  assert.equal(page.elements['code-form'].hidden, false, 'ignored while busy')
+  hold.resolve(ok({ status: 'ok' }))
+  await pending
+  page.elements.restart.fire('click')
+  assert.equal(page.elements['code-form'].hidden, true)
+  assert.equal(page.elements['address-form'].hidden, false)
+  assert.equal(page.elements.code.value, '')
+  assert.equal(page.elements.message.textContent, '')
+  await page.elements['address-form'].fire('submit')
+  assert.equal(page.calls.length, 3, 'a new start request is possible')
+  assert.equal(page.calls[2].body.resendOf, undefined)
 })

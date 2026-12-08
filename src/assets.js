@@ -28,6 +28,7 @@ export const PAGE_HTML = `<!doctype html>
            maxlength="6" required>
     <button type="submit">Continue</button>
     <button type="button" id="resend">Send a new code</button>
+    <button type="button" id="restart">Start over</button>
   </form>
   <p id="message" role="status"></p>
 </main>
@@ -50,6 +51,7 @@ export const PAGE_JS = `(() => {
   const codeForm = document.getElementById('code-form');
   const message = document.getElementById('message');
   const resendButton = document.getElementById('resend');
+  const restartButton = document.getElementById('restart');
   let challengeId = '';
   let address = '';
   // One key per logical request. It lives only in this closure: never in a
@@ -133,6 +135,18 @@ export const PAGE_JS = `(() => {
       busy = false;
       resendButton.disabled = false;
     }
+  });
+
+  // The way back to the email step. A code that never arrives (a dead or
+  // expired sign-in gets the same answer as any other, R3) or a failed
+  // finish must not trap the visitor, so this is always on offer.
+  restartButton.addEventListener('click', () => {
+    if (busy) return;
+    challengeId = '';
+    document.getElementById('code').value = '';
+    codeForm.hidden = true;
+    addressForm.hidden = false;
+    message.textContent = '';
   });
 
   codeForm.addEventListener('submit', async (event) => {
