@@ -816,3 +816,65 @@ void test('a 400 answer is not recorded under its idempotency key', async () => 
   assert.equal(res.status, 400)
   assert.equal(w.store.keysWithPrefix('idem:').length, 0)
 })
+
+/**
+ * @param {Awaited<ReturnType<typeof makeWorld>>} w
+ * @param {Array<'unknown' | 'sent' | 'absent'>} answers
+ */
+function scriptReconcile(w, answers) {
+  const queue = [...answers]
+  w.mailer.reconcile = (requestId) => {
+    w.mailer.reconciliations.push(requestId)
+    const state = queue.shift() ?? 'unknown'
+    return Promise.resolve(
+      state === 'sent' ? { state, providerId: 'p1' } : { state }
+    )
+  }
+}
+
+/** @param {Awaited<ReturnType<typeof makeWorld>>} w */
+async function reconciledAfterUncertainSend(w) {
+  const browser = new BrowserSession(w)
+  const start = await w.app.startSignIn()
+  await browser.postChallenge({ address: OWNER, stateId: start.stateId })
+  await w.service.drain()
+  const reservation = w.store.transact((s) =>
+    s.getRef([...s.keysWithPrefix('reservation:')][0])
+  )
+  assert.ok(
+    typeof reservation === 'object' &&
+      reservation !== null &&
+      'reconciled' in reservation
+  )
+  return reservation.reconciled
+}
+
+void test('an unknown reconcile is read again after a short delay, and stays unknown if still unknown', async () => {
+  const w = await makeWorld({
+    mailerBehavior: 'uncertain',
+    config: { reconcileRetryDelayMs: 0 }
+  })
+  scriptReconcile(w, ['unknown', 'unknown'])
+  assert.equal(await reconciledAfterUncertainSend(w), 'unknown')
+  assert.equal(w.mailer.reconciliations.length, 2, 'the list is read twice')
+})
+
+void test('a send that shows up on the second read is stored as sent', async () => {
+  const w = await makeWorld({
+    mailerBehavior: 'uncertain',
+    config: { reconcileRetryDelayMs: 0 }
+  })
+  scriptReconcile(w, ['unknown', 'sent'])
+  assert.equal(await reconciledAfterUncertainSend(w), 'sent')
+  assert.equal(w.mailer.reconciliations.length, 2)
+})
+
+void test('a settled reconcile is read once', async () => {
+  const w = await makeWorld({
+    mailerBehavior: 'uncertain',
+    config: { reconcileRetryDelayMs: 0 }
+  })
+  scriptReconcile(w, ['absent'])
+  assert.equal(await reconciledAfterUncertainSend(w), 'absent')
+  assert.equal(w.mailer.reconciliations.length, 1)
+})
