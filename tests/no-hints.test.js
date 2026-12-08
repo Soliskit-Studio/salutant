@@ -9,7 +9,8 @@ import {
   BrowserSession,
   isRecord,
   OWNER,
-  STRANGER
+  STRANGER,
+  readCreated
 } from './helpers.js'
 
 void test('responses for allowed and unlisted addresses differ only in the permitted fields', async () => {
@@ -160,4 +161,102 @@ void test('timing protocol: 200 interleaved requests per class, 3 runs, within t
       `run ${String(run)}: p95 gap ${String(gap.p95)}ms`
     )
   }
+})
+
+void test('wrong guesses kill allowed and unlisted challenges the same way, so a resend answers the same', async () => {
+  // Route 1 from the report: three wrong codes, a wait, then a resend.
+  /** @type {Record<string, { status: number, body: unknown }>} */
+  const bodies = {}
+  for (const [klass, address] of [
+    ['allowed', OWNER],
+    ['unlisted', STRANGER]
+  ]) {
+    const w = await makeWorld()
+    const browser = new BrowserSession(w)
+    const start = await w.app.startSignIn()
+    const created = await readCreated(
+      await browser.postChallenge({ address, stateId: start.stateId })
+    )
+    await w.service.drain()
+    for (let i = 0; i < 3; i++) {
+      const wrong = await browser.verify({
+        challengeId: created.challengeId,
+        code: '000000',
+        address
+      })
+      assert.equal(wrong.status, 200, `wrong try ${String(i + 1)} (${klass})`)
+    }
+    w.advance(10_000)
+    const res = await browser.resend({
+      challengeId: created.challengeId,
+      address
+    })
+    bodies[klass] = { status: res.status, body: await res.json() }
+  }
+  assert.equal(bodies.allowed.status, bodies.unlisted.status)
+  assert.deepEqual(
+    Object.keys(/** @type {object} */ (bodies.allowed.body)).sort(),
+    Object.keys(/** @type {object} */ (bodies.unlisted.body)).sort()
+  )
+  const a = /** @type {{ status?: unknown, error?: unknown }} */ (
+    bodies.allowed.body
+  )
+  const b = /** @type {{ status?: unknown, error?: unknown }} */ (
+    bodies.unlisted.body
+  )
+  assert.equal(a.status, b.status)
+  assert.equal(a.error, b.error)
+})
+
+void test('the open-sign-in limit frees slots for allowed and unlisted addresses at the same time', async () => {
+  // Route 2 from the report: three wrong codes on each of two sign-ins,
+  // then a third request and a resend on it.
+  /** @type {Record<string, { create: number, resend: number, body: unknown }>} */
+  const outcomes = {}
+  for (const [klass, address] of [
+    ['allowed', OWNER],
+    ['unlisted', STRANGER]
+  ]) {
+    const w = await makeWorld()
+    const browser = new BrowserSession(w)
+    for (let i = 0; i < 2; i++) {
+      const start = await w.app.startSignIn()
+      const created = await readCreated(
+        await browser.postChallenge({ address, stateId: start.stateId })
+      )
+      await w.service.drain()
+      for (let j = 0; j < 3; j++) {
+        await browser.verify({
+          challengeId: created.challengeId,
+          code: '000000',
+          address
+        })
+      }
+    }
+    const start = await w.app.startSignIn()
+    const third = await browser.postChallenge({
+      address,
+      stateId: start.stateId
+    })
+    const created = await readCreated(third)
+    const res = await browser.resend({
+      challengeId: created.challengeId,
+      address
+    })
+    outcomes[klass] = {
+      create: third.status,
+      resend: res.status,
+      body: await res.json()
+    }
+  }
+  assert.equal(outcomes.allowed.create, outcomes.unlisted.create)
+  assert.equal(outcomes.allowed.resend, outcomes.unlisted.resend)
+  const a = /** @type {{ status?: unknown, error?: unknown }} */ (
+    outcomes.allowed.body
+  )
+  const b = /** @type {{ status?: unknown, error?: unknown }} */ (
+    outcomes.unlisted.body
+  )
+  assert.equal(a.status, b.status)
+  assert.equal(a.error, b.error)
 })
