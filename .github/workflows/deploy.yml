@@ -26,7 +26,7 @@ jobs:
       # State comes from the Cloudflare API itself, never from inference.
       # The response is validated as JSON with the documented schema:
       #   HTTP 200, success:true, and result[] entries with type
-      #     "secret_text" named CODE_HMAC_KEY, STATE_HMAC_KEY, SIGNING_KEYS
+      #     "secret_text" named CODE_HMAC_KEY, STATE_HMAC_KEY
       #     and EPOCH                               -> rerun, reuse them
       #   HTTP 200 missing any of that             -> STOP (partial state)
       #   HTTP 404 with success:false and error code 10007 (worker not
@@ -64,7 +64,7 @@ jobs:
           } else if (process.env.HTTP_CODE === '200') {
             // Documented success shape: {success:true, result:[{name, type:"secret_text"}]}.
             const entries = parsed?.success === true && Array.isArray(parsed?.result) ? parsed.result : [];
-            const required = ['CODE_HMAC_KEY', 'STATE_HMAC_KEY', 'SIGNING_KEYS', 'EPOCH'];
+            const required = ['CODE_HMAC_KEY', 'STATE_HMAC_KEY', 'EPOCH'];
             console.log(required.every(n => entries.some(s => s?.name === n && s?.type === 'secret_text')) ? 'RERUN' : 'STOP');
           } else {
             console.log('STOP');
@@ -74,12 +74,12 @@ jobs:
           case "$decision" in
             FIRST)
               echo "Confirmed worker absence: Cloudflare error 10007."
-              echo "A deploy rerun must never plant new signing keys: absence can mean accidental deletion, a wrong account, or a rename."
+              echo "A deploy rerun must never plant new secrets: absence can mean accidental deletion, a wrong account, or a rename."
               echo "Stopping. Initial bootstrap is a separate, explicitly approved operation."
               exit 1
               ;;
             RERUN)
-              echo "Confirmed: CODE_HMAC_KEY, STATE_HMAC_KEY, SIGNING_KEYS and EPOCH all present on the worker; reruns reuse them."
+              echo "Confirmed: CODE_HMAC_KEY, STATE_HMAC_KEY and EPOCH all present on the worker; reruns reuse them."
               echo "first_run=false" >> "$GITHUB_OUTPUT"
               ;;
             *)
@@ -87,7 +87,7 @@ jobs:
               exit 1
               ;;
           esac
-      - name: Build the secrets file (first run also generates the signing secrets)
+      - name: Build the secrets file (first run also generates the HMAC secrets)
         shell: bash
         env:
           FIRST_RUN: ${{ steps.state.outputs.first_run }}
@@ -113,13 +113,8 @@ jobs:
             // can raise it server-side (owner restore), and a rerun must
             // never reset it to the stale planted value.
             values.EPOCH = process.env.EPOCH;
-            const { generateSigningKeyPair, exportPublicJwk, exportSigningPrivateJwk } = await import('./src/crypto.js');
-            const { privateKey, publicKey } = await generateSigningKeyPair();
-            const privateJwk = await exportSigningPrivateJwk(privateKey);
-            const publicJwk = await exportPublicJwk(publicKey, 'k1');
             values.CODE_HMAC_KEY = randomBytes(32).toString('base64url');
             values.STATE_HMAC_KEY = randomBytes(32).toString('base64url');
-            values.SIGNING_KEYS = JSON.stringify({ currentKid: 'k1', keys: [{ kid: 'k1', publicJwk, privateJwk, status: 'active', notAfterMs: Date.now() + 90*24*3600*1000 }] });
           }
           for (const [name, value] of Object.entries(values)) {
             if (!value) throw new Error(`${name} is empty; set it in repository secrets`);
@@ -130,7 +125,7 @@ jobs:
           EOF
       # One step uploads code and secrets together. Secrets not in the file
       # are preserved from the previous version (documented), so a rerun's
-      # 4-setting file leaves the signing secrets and EPOCH untouched.
+      # 4-setting file leaves the HMAC secrets and EPOCH untouched.
       - name: Deploy the worker with its secrets
         shell: bash
         env:

@@ -216,7 +216,7 @@ void test('stored non-string code and binding HMACs fail at decoder use before c
     })
     assert.equal(response.status, 500)
     assert.equal(record.state, 'open')
-    assert.deepEqual(w.store.keysWithPrefix('issuance:'), [])
+    assert.deepEqual(w.store.keysWithPrefix('redeem:'), [])
   }
   for (const appOrigin of [null, undefined]) {
     const { w, browser, created } = await createdWorld()
@@ -234,8 +234,8 @@ void test('stored non-string code and binding HMACs fail at decoder use before c
       error: 'invalid_or_expired_code'
     })
     assert.equal(record.state, 'open')
-    assert.equal(record.attempts, 1)
-    assert.deepEqual(w.store.keysWithPrefix('issuance:'), [])
+    assert.equal(record.attempts, 0, 'no app matches, so no try is counted')
+    assert.deepEqual(w.store.keysWithPrefix('redeem:'), [])
   }
 })
 
