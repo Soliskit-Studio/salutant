@@ -83,7 +83,6 @@ export async function verify(service, request, challengeId) {
     const c = s.getRef(`challenge:${challengeId}`)
     if (
       !c ||
-      !storedFields(c).listed ||
       storedFields(c).state !== 'open' ||
       Number(storedFields(c).expiresAtMs) <= now ||
       storedFields(c).epoch !== epoch
@@ -99,6 +98,19 @@ export async function verify(service, request, challengeId) {
     if (!appStillConfigured) return { ok: false }
     if (Number(storedFields(c).attempts) >= service.config.maxAttempts) {
       writeStoredField(c, 'state', 'dead')
+      return { ok: false }
+    }
+    // R3: an unlisted challenge counts every try as wrong, so its life
+    // matches a listed challenge's: it dies after the same number of
+    // guesses, and no later step can tell the two apart.
+    if (!storedFields(c).listed) {
+      writeStoredField(
+        c,
+        'attempts',
+        addStoredNumber(storedFields(c).attempts, 1)
+      )
+      if (Number(storedFields(c).attempts) >= service.config.maxAttempts)
+        writeStoredField(c, 'state', 'dead')
       return { ok: false }
     }
     // R5: acceptance is not delivery. A challenge whose send failed,
