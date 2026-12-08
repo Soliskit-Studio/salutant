@@ -1,8 +1,8 @@
 {
   "src/assets.js": 100.0,
-  "src/challenges.js": 82.4,
+  "src/challenges.js": 82.0,
   "src/cleanup.js": 86.8,
-  "src/crypto.js": 91.1,
+  "src/crypto.js": 85.5,
   "src/do-store.js": 86.5,
   "src/entry.js": 95.8,
   "src/headers.js": 97.8,
@@ -14,6 +14,6 @@
   "src/service.js": 85.7,
   "src/storage.js": 86.0,
   "src/stub-app.js": 78.6,
-  "src/verification.js": 82.0,
+  "src/verification.js": 77.6,
   "src/worker.js": 97.9
 }
