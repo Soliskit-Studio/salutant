@@ -42,12 +42,8 @@ jobs:
           node-version-file: package.json
           cache: npm
       - run: npm ci
-      # The measurement files the type gates check import the same pinned
-      # tools provision.mjs installs; --no-save keeps them out of the
-      # package manifest and lockfile, matching the WebKit job. The pins
-      # come from tools.json so they stay single-source, and the composed
-      # name-at-version strings never appear in the tree (logging-hygiene).
-      - run: npm i --no-save $(node -p "const t = require('./tests/measurement/tools.json').tools; Object.entries(t).map(([n, v]) => n + '@' + v).join(' ')")
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
       - run: pip install ruff==0.17.4
       - run: ruff check .
@@ -73,8 +69,6 @@ jobs:
 
   webkit:
     runs-on: ubuntu-latest
-    env:
-      PLAYWRIGHT_VERSION: '1.64.1'
     timeout-minutes: 15
     outputs:
       tests: ${{ steps.counts.outputs.tests }}
@@ -88,7 +82,9 @@ jobs:
         with:
           node-version-file: package.json
           cache: npm
-      - run: npm i --no-save "playwright@${PLAYWRIGHT_VERSION}"
+      - run: npm ci
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
       - run: |
           for attempt in 1 2 3; do
             if npx playwright install --with-deps webkit; then
@@ -100,7 +96,7 @@ jobs:
           done
           exit 1
       - name: Check Playwright package version
-        run: node -e "process.exit(require('playwright/package.json').version==='1.64.1'?0:1)"
+        run: node -e "process.exit(require('playwright/package.json').version===require('./package.json').devDependencies.playwright?0:1)"
       - name: Run the WebKit protocol tests
         shell: bash
         run: |
@@ -318,8 +314,6 @@ jobs:
     needs: plan
     if: needs.plan.outputs.verdict == 'full'
     runs-on: ubuntu-latest
-    env:
-      STRYKER_VERSION: '10.1.1'
     timeout-minutes: ${{ (contains(matrix.shard, 'service') || contains(matrix.shard, 'challenges')) && 45 || 30 }}
     strategy:
       fail-fast: false
@@ -361,6 +355,8 @@ jobs:
       # the split-vs-unsplit qualification must compare in this same
       # post-install environment, not against a no-node_modules baseline.
       - run: npm ci
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
         if: contains(matrix.mutate, ':')
       - name: Verify line-range shards split the file exactly (AST check)
         if: contains(matrix.mutate, ':')
@@ -457,7 +453,7 @@ jobs:
           console.log(`OK ${file}: ${boundaries.length} boundaries, ranges contiguous, tail covered, every range has candidate nodes, no mutable node spans`);
           GUARD
       - run: >
-          npx --yes "@stryker-mutator/core@${STRYKER_VERSION}" run
+          npx --no-install stryker run
           --ignorePatterns tsconfig.json
           --testRunner command
           --commandRunner.command "exec node --test tests/*.test.js"
@@ -480,19 +476,18 @@ jobs:
             if (total === 0) { console.error("Vacuous shard: mutation report lists 0 mutants"); process.exit(1); }
             console.log(`Report lists ${total} mutants.`);
           '
-      # The pinned instrumenter is not a repo dependency: it installs into a
-      # scratch prefix so the shard environment stays as before. The check
-      # compares the report this job produced against the mutants generated for
-      # the shard's range (missing report, missing or unexpected mutant, or a
-      # duplicate fails), verifies the planned ranges together generate exactly
-      # the whole file's mutants for ranged files, requires at least one mutant
-      # Killed by a failing test, and prints status counts with survivor
-      # identities to the job summary. No reports are uploaded.
+      # The pinned instrumenter is a devDependency, so npm ci already
+      # installed it at the lockfile version. The check compares the report
+      # this job produced against the mutants generated for the shard's
+      # range (missing report, missing or unexpected mutant, or a
+      # duplicate fails), verifies the planned ranges together generate
+      # exactly the whole file's mutants for ranged files, requires at least
+      # one mutant Killed by a failing test, and prints status counts with
+      # survivor identities to the job summary. No reports are uploaded.
       - name: Verify the report against the generated mutants
         shell: bash
         run: |
           set -euo pipefail
-          npm i --prefix "$RUNNER_TEMP/instr" --no-audit --no-fund "@stryker-mutator/instrumenter@${STRYKER_VERSION}"
           mutate="${{ matrix.mutate }}"
           file="${mutate%%:*}"
           args=("$file" reports/mutation/mutation.json)
@@ -500,5 +495,5 @@ jobs:
             args+=("${mutate#*:}")
             for r in ${{ matrix.shards }}; do args+=("$r"); done
           fi
-          INSTRUMENTER_PREFIX="$RUNNER_TEMP/instr" node scripts/verify-mutation-report.mjs "${args[@]}"
+          node scripts/verify-mutation-report.mjs "${args[@]}"
 

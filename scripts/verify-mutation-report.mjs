@@ -20,7 +20,7 @@
 // log. Unknown report shapes or statuses fail closed; nothing is normalized
 // away.
 //
-// Usage: INSTRUMENTER_PREFIX=<path with node_modules> node scripts/verify-mutation-report.mjs <file> <report.json> [own-range [all planned ranges...]]
+// Usage: node scripts/verify-mutation-report.mjs <file> <report.json> [own-range [all planned ranges...]]
 import { createRequire } from 'node:module'
 import { existsSync, readFileSync, appendFileSync } from 'node:fs'
 
@@ -117,11 +117,10 @@ if (!isRecord(report.files)) {
 const reportFiles = report.files
 // Expected mutants from the pinned instrumenter. Raw instrumenter locations
 // are 0-based; the report is 1-based, so expected identities shift +1/+1.
-const prefix = process.env.INSTRUMENTER_PREFIX
-if (!prefix) fail('INSTRUMENTER_PREFIX is not set')
-// The instrumenter packages are installed by CI at run time, so they are
-// loaded as unknown values and checked before use.
-const load = createRequire(`${prefix}/node_modules/x.js`)
+// The instrumenter is a devDependency, so it resolves from the repo's own
+// node_modules at the lockfile version. The packages are loaded as unknown
+// values and checked before use.
+const load = createRequire(import.meta.url)
 
 /**
  * Reads a function member from a loaded package.

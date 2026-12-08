@@ -66,25 +66,29 @@ function toolVersion(name) {
 // fails the run instead of producing numbers from a different toolchain.
 function checkToolVersions() {
   /** @type {unknown} */
-  const manifest = JSON.parse(readFileSync(join(here, 'tools.json'), 'utf8'))
-  if (!isRecord(manifest) || !isRecord(manifest.tools)) {
-    throw new MeasurementFailure('tools.json has no tools map')
+  const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
+  if (!isRecord(manifest) || !isRecord(manifest.devDependencies)) {
+    throw new MeasurementFailure('package.json has no devDependencies map')
   }
-  for (const [name, pinned] of Object.entries(manifest.tools)) {
+  const tools = ['playwright', 'v8-to-istanbul', 'istanbul-lib-coverage']
+  for (const name of tools) {
+    const pinned = manifest.devDependencies[name]
     if (typeof pinned !== 'string') {
-      throw new MeasurementFailure(`tools.json pin for ${name} is not a string`)
+      throw new MeasurementFailure(
+        `package.json devDependencies pin for ${name} is not a string`
+      )
     }
     let installed
     try {
       installed = toolVersion(name)
     } catch {
       throw new MeasurementFailure(
-        `measurement tool ${name} is not installed; provision with the exact command in tools.json`
+        `measurement tool ${name} is not installed; provision with npm ci`
       )
     }
     if (installed !== pinned) {
       throw new MeasurementFailure(
-        `measurement tool ${name} is ${installed}, pinned at ${pinned} in tools.json; reprovision before measuring`
+        `measurement tool ${name} is ${installed}, pinned at ${pinned} in package.json; reprovision before measuring`
       )
     }
   }
