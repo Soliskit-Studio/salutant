@@ -35,6 +35,7 @@ export const DEFAULT_CONFIG = {
   requestsPerAddressPerHour: 10,
   requestsPerSourcePerHour: 10,
   resendCooldownMs: 60_000,
+  reconcileRetryDelayMs: 2000,
   sendsPerDay: 90,
   sendsPerMonth: 2700,
   bodyLimitBytes: 2048,
@@ -196,15 +197,20 @@ export class SalutantService {
       if (r) writeStoredField(r, 'outcome', result.outcome)
     })
     if (result.outcome === 'uncertain') {
-      const rec = await this.mailer.reconcile(requestId)
+      let rec = await this.mailer.reconcile(requestId)
+      if (rec.state === 'unknown') {
+        // The provider's list can lag behind a send. Read it once more
+        // after a short delay before settling for unknown.
+        await new Promise((resolve) => {
+          setTimeout(resolve, this.config.reconcileRetryDelayMs)
+        })
+        rec = await this.mailer.reconcile(requestId)
+      }
+      // The state is stored as read: unknown stays unknown and is never
+      // turned into absent. Only a sent record can verify.
       this.store.transact((s) => {
         const r = s.getRef(`reservation:${requestId}`)
-        if (r)
-          writeStoredField(
-            r,
-            'reconciled',
-            rec.state === 'sent' ? 'sent' : 'absent'
-          )
+        if (r) writeStoredField(r, 'reconciled', rec.state)
       })
     }
   }
