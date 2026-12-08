@@ -227,7 +227,9 @@ async function createChallengeBody(service, request) {
   const verdict = service.store.transact((s) => {
     const openCount = s
       .keysWithPrefix('challenge:')
-      .map((k) => s.getRef(k))
+      // A plain read: getRef would mark every stored challenge changed
+      // and rewrite each one on commit.
+      .map((k) => s.get(k))
       .filter(
         (c) =>
           storedFields(c).addressHash === addressHash &&

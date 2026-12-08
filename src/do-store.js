@@ -130,16 +130,24 @@ export class DurableObjectStore {
     }
   }
 
+  // A key range on the primary key, so SQLite reads only the matching
+  // rows from the index instead of every row (a LIKE with ESCAPE cannot
+  // use it). The range ends at the prefix with its last character raised
+  // by one, which is the first string past every key that starts with it.
   /** @param {string} prefix */
   keysWithPrefix(prefix) {
-    const pattern = prefix.replace(/[%_\\]/g, (c) => `\\${c}`) + '%'
+    const last = prefix.length - 1
+    const rows =
+      last < 0
+        ? this.storage.sql.exec(`SELECT key FROM ${TABLE}`)
+        : this.storage.sql.exec(
+            `SELECT key FROM ${TABLE} WHERE key >= ? AND key < ?`,
+            prefix,
+            prefix.slice(0, last) +
+              String.fromCharCode(prefix.charCodeAt(last) + 1)
+          )
     /** @type {Set<unknown>} */
-    const out = new Set(
-      this.storage.sql
-        .exec(`SELECT key FROM ${TABLE} WHERE key LIKE ? ESCAPE '\\'`, pattern)
-        .toArray()
-        .map((r) => r.key)
-    )
+    const out = new Set(rows.toArray().map((r) => r.key))
     if (this.tx) {
       for (const [key, entry] of this.tx) {
         if (typeof key !== 'string')
