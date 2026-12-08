@@ -91,10 +91,10 @@ void test('stored replay bodies keep JSON and injected-scalar response conversio
     // The injected-store seam keeps JSON and cloneability separate.
     // BigInt is cloneable; function/symbol cases below are not.
     w.store.get = (key) =>
-      key === 'idem:boundary'
+      key === 'idem:00000000-0000-4000-8000-000000000009'
         ? { status: undefined, body, setCookie: 7 }
         : original(key)
-    const result = await create(w, 'boundary')
+    const result = await create(w, '00000000-0000-4000-8000-000000000009')
     assert.equal(result.status, 200)
     assert.equal(await result.text(), text)
     assert.equal(result.headers.get('set-cookie'), '7')
@@ -106,7 +106,7 @@ void test('injected replay function and symbol bodies fail at response use witho
   for (const body of [() => {}, Symbol('body')]) {
     const w = await makeWorld()
     w.store.get = () => ({ status: 200, body, setCookie: null })
-    const response = await create(w, 'boundary')
+    const response = await create(w, '00000000-0000-4000-8000-000000000009')
     assert.equal(response.status, 500)
     assert.deepEqual(await response.json(), { error: 'unavailable' })
     assert.equal(w.mailer.attempts.length, 0)

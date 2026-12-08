@@ -59,7 +59,7 @@ for (const [driver, storeFactory] of DRIVERS) {
       await browser.postChallenge({ address: OWNER, stateId: start.stateId })
     )
     await w.service.drain()
-    const key = `resend-cooldown-${driver}`
+    const key = `00000000-0000-4000-8000-${driver === 'MemoryStore' ? '000000000011' : '000000000012'}`
     const first = await settled(
       browser.resend({
         challengeId: created.challengeId,
@@ -96,7 +96,7 @@ for (const [driver, storeFactory] of DRIVERS) {
       await browser.postChallenge({ address: OWNER, stateId: start.stateId })
     )
     await w.service.drain()
-    const key = `resend-cooldown-concurrent-${driver}`
+    const key = `00000000-0000-4000-8000-${driver === 'MemoryStore' ? '000000000013' : '000000000014'}`
     // Force and prove the interleaving this variant is about: the
     // second request must reach the idempotency check while the first
     // is still in flight. The leader's post-check hashes wait until

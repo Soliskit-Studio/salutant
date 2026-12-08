@@ -55,6 +55,42 @@ export function timingSafeEqual(a, b) {
 }
 
 /** @param {BufferSource} keyBytes */
+export async function importAesGcmKey(keyBytes) {
+  return subtle.importKey('raw', keyBytes, { name: 'AES-GCM' }, false, [
+    'encrypt',
+    'decrypt'
+  ])
+}
+
+// Sealed text, so the store never holds a usable binding value; a replay
+// opens it because it must carry the original cookie (R2, R5).
+/**
+ * @param {CryptoKey} key
+ * @param {string} text
+ */
+export async function sealText(key, text) {
+  const iv = globalThis.crypto.getRandomValues(new Uint8Array(12))
+  const sealed = new Uint8Array(
+    await subtle.encrypt({ name: 'AES-GCM', iv }, key, te.encode(text))
+  )
+  return `${toBase64Url(iv)}.${toBase64Url(sealed)}`
+}
+
+/**
+ * @param {CryptoKey} key
+ * @param {string} sealed
+ */
+export async function openText(key, sealed) {
+  const dot = sealed.indexOf('.')
+  const plain = await subtle.decrypt(
+    { name: 'AES-GCM', iv: fromBase64Url(sealed.slice(0, dot)) },
+    key,
+    fromBase64Url(sealed.slice(dot + 1))
+  )
+  return new TextDecoder().decode(plain)
+}
+
+/** @param {BufferSource} keyBytes */
 export async function importHmacKey(keyBytes) {
   return subtle.importKey(
     'raw',

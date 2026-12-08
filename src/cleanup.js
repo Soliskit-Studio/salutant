@@ -48,12 +48,14 @@ export function purgeRecords(service, now) {
       )
         s.delete(k)
     }
+    // An idempotency row lives no longer than the challenge it answers:
+    // the challenge purge age, not the 24 hour address-state age.
     for (const k of s.keysWithPrefix('idem:')) {
       if (
         Number(
           addStoredNumber(
             storedFields(s.get(k)).createdAtMs,
-            service.config.addressStateTtlMs
+            service.config.challengePurgeMs
           )
         ) <= now
       )
