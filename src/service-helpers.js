@@ -106,6 +106,17 @@ export function cookieNameFragment(challengeId) {
   return challengeId.replaceAll('-', '_')
 }
 
+// Addresses compare case-insensitively: mail domains are
+// case-insensitive and providers treat the local part
+// case-insensitively in practice, so a case variation of a listed
+// address is the same address. The typed and configured forms fold
+// before any check, hash or storage, so one canonical form flows
+// everywhere.
+/** @param {string} address */
+export function foldAddress(address) {
+  return address.trim().toLowerCase()
+}
+
 // The generic refusal: random stand-in ids and a binding-shaped cookie,
 // indistinguishable from an acceptance on the wire (R3). The ids name
 // no record and the cookie binds nothing.
