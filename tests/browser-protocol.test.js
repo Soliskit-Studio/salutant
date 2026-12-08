@@ -489,9 +489,8 @@ void test(
       })
       assert.equal(page.url(), start, 'the page did not navigate')
       await page.unroute('**/v1/challenges')
-      // A refused creation response (rate limited, no challengeId) keeps the
-      // uniform message; the empty challenge then fails at verify like any
-      // wrong code, without navigating.
+      // A refused creation response (rate limited) shows the wait message
+      // and keeps the visitor on the start form, without navigating.
       await page.route('**/v1/challenges', (route) =>
         route.fulfill({
           status: 429,
@@ -507,20 +506,15 @@ void test(
         if (message === null)
           throw new TypeError('the message element is missing')
         return (
-          message.textContent === 'If we can sign you in, a code is on its way.'
-        )
-      })
-      await page.fill('#code', '000000')
-      await page.click('#code-form button[type="submit"]')
-      await page.waitForFunction(() => {
-        const message = document.getElementById('message')
-        if (message === null)
-          throw new TypeError('the message element is missing')
-        return (
           message.textContent ===
-          'That code did not work. Check it and try again.'
+          'Please wait a little before asking for another code.'
         )
       })
+      assert.equal(
+        await page.$eval('#code-form', (el) => el.hidden),
+        true,
+        'a refused start offers no code form'
+      )
       assert.equal(page.url(), start, 'the page did not navigate')
       await page.unroute('**/v1/challenges')
       await page.goto(start)
@@ -649,7 +643,11 @@ void test(
           throw new TypeError('the message element is missing')
         return message.textContent.includes('Something went wrong')
       })
-      await page.waitForSelector('#code-form[hidden]')
+      assert.equal(
+        await page.$eval('#code-form', (el) => el.hidden),
+        true,
+        'a refused start offers no code form'
+      )
       assert.equal(page.url(), bare, 'the page never navigated')
       assert.equal(w.mailer.attempts.length, 0, 'no mail was attempted')
       assert.deepEqual(
