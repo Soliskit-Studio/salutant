@@ -4,6 +4,7 @@
 // its public API and delegates here.
 
 import { respond } from './headers.js'
+import { configuredAppOrigin, configuredApps } from './service-helpers.js'
 import { createChallenge } from './challenges.js'
 import {
   epochEndpoint,
@@ -24,6 +25,30 @@ function challengeIdOf(segment) {
   }
 }
 
+// A sign-in start is accepted only as JSON from the service's own page or a
+// registered app: another website cannot make a visitor's browser start one
+// (R16). A request with no Origin header is not a browser cross-site post,
+// since browsers always send one, so it is accepted.
+/**
+ * @param {import('./service.js').SalutantService} service
+ * @param {Request} request
+ */
+function challengeRequestAllowed(service, request) {
+  const type = (request.headers.get('content-type') ?? '')
+    .split(';')[0]
+    .trim()
+    .toLowerCase()
+  if (type !== 'application/json') return false
+  const origin = request.headers.get('origin')
+  if (origin === null) return true
+  return (
+    origin === service.serviceOrigin ||
+    configuredApps(service.apps).some(
+      (app) => configuredAppOrigin(app) === origin
+    )
+  )
+}
+
 /**
  * @param {import('./service.js').SalutantService} service
  * @param {Request} request
@@ -31,6 +56,10 @@ function challengeIdOf(segment) {
 export async function route(service, request) {
   const url = new URL(request.url)
   if (request.method === 'POST' && url.pathname === '/v1/challenges') {
+    if (!challengeRequestAllowed(service, request)) {
+      service.log('challenge', 'rejected_origin', 'none')
+      return respond(400, { error: 'bad_request' })
+    }
     return createChallenge(service, request)
   }
   const verify = url.pathname.match(/^\/v1\/challenges\/([^/]+)\/verify$/)
