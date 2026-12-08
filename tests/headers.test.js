@@ -93,11 +93,7 @@ void test('a verify response carries no-store and the page may call only the ser
   assert.equal(r.verify.headers.get('cache-control'), 'no-store')
   const csp = r.page.headers.get('content-security-policy')
   assert.ok(csp !== null, 'page response has no content-security-policy header')
-  assert.ok(
-    csp.includes("connect-src 'self';") ||
-      csp.endsWith("connect-src 'self'") ||
-      csp.includes("connect-src 'self' ") === false
-  )
+  assert.ok(csp.includes("connect-src 'self'"), 'only the service itself')
   assert.ok(!csp.includes(APP_ORIGIN), 'the app origin is not in the policy')
   assert.ok(csp.includes("form-action 'none'"), 'no form posting')
   const unknown = await r.browser.getPage(

@@ -58,7 +58,7 @@ function pageOnlyWorker(apps) {
   })
 }
 
-async function makeEnv() {
+function makeEnv() {
   const bytes = () =>
     toBase64Url(globalThis.crypto.getRandomValues(new Uint8Array(32)))
   return {
@@ -107,7 +107,7 @@ void test('the worker forwards every request to the one named object', async () 
 })
 
 void test('the object builds the service once and serves page assets through it', async () => {
-  const object = new SalutantStoreDO(makeCtx(), await makeEnv())
+  const object = new SalutantStoreDO(makeCtx(), makeEnv())
   assert.equal(
     object.workerPromise,
     null,
@@ -131,7 +131,7 @@ void test('the object builds the service once and serves page assets through it'
 // Exercises the production wiring's epochSource.read through the existing
 // public-key route, without a challenge, mail call or production service.
 void test('the object key endpoint returns the epoch from its configured environment', async () => {
-  const env = await makeEnv()
+  const env = makeEnv()
   env.EPOCH = JSON.stringify({ value: 7 })
   const object = new SalutantStoreDO(makeCtx(), env)
   const response = await object.fetch(new Request(`${SERVICE_ORIGIN}/v1/epoch`))
@@ -189,11 +189,11 @@ void test('the code-entry page is served for each registered app origin and refu
 // once per stored object, and a later wake does not override it.
 void test('construction schedules the hourly alarm once', async () => {
   const ctx = makeCtx()
-  new SalutantStoreDO(ctx, await makeEnv())
+  new SalutantStoreDO(ctx, makeEnv())
   await new Promise((resolve) => setImmediate(resolve))
   const first = await alarmOf(ctx)
   assert.ok(first > Date.now(), 'the first alarm is in the future')
-  new SalutantStoreDO(ctx, await makeEnv())
+  new SalutantStoreDO(ctx, makeEnv())
   await new Promise((resolve) => setImmediate(resolve))
   assert.equal(
     await alarmOf(ctx),
@@ -207,7 +207,7 @@ void test('construction schedules the hourly alarm once', async () => {
 // serving requests afterwards.
 void test('the alarm purges a record past its retention and reschedules', async () => {
   const ctx = makeCtx()
-  const object = new SalutantStoreDO(ctx, await makeEnv())
+  const object = new SalutantStoreDO(ctx, makeEnv())
   ctx.storage.sql.exec(
     "INSERT INTO records (key, value) VALUES ('challenge:seed', ?)",
     JSON.stringify({ expiresAtMs: Date.now() - 2 * 3_600_000 })
@@ -229,7 +229,7 @@ void test('the alarm purges a record past its retention and reschedules', async 
 // successful run can purge eligible records.
 void test('a failing purge still reschedules the alarm', async () => {
   const ctx = makeCtx()
-  const object = new SalutantStoreDO(ctx, await makeEnv())
+  const object = new SalutantStoreDO(ctx, makeEnv())
   ctx.storage.sql.exec(
     "INSERT INTO records (key, value) VALUES ('challenge:bad', 'not json')"
   )

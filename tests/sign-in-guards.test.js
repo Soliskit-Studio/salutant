@@ -14,21 +14,6 @@ import {
   isRecord
 } from './helpers.js'
 
-// Narrow a stored sign-in state to an object that carries the members the
-// test reads. Its writer (stub-app.js startSignIn) always writes stateId,
-// cookieHmac, createdAtMs, verifiedSub and consumed. The test fails here,
-// not at a later read, if the record is missing or not an object.
-/** @param {unknown} value */
-function stateRecord(value) {
-  assert.ok(
-    typeof value === 'object' &&
-      value !== null &&
-      'verifiedSub' in value &&
-      'consumed' in value
-  )
-  return value
-}
-
 void test('an epoch value that is not a safe non-negative integer keeps the service closed', async () => {
   // Distinct from the restore drills: the source answers, but its value
   // cannot be trusted (R14 - fail closed, 500, nothing else disclosed).
