@@ -15,5 +15,6 @@
   "src/storage.js": 86.0,
   "src/stub-app.js": 78.6,
   "src/verification.js": 77.6,
-  "src/worker.js": 97.9
+  "src/worker.js": 97.9,
+  "verification": 77.48
 }
