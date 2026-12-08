@@ -80,6 +80,13 @@ export async function verify(service, request, challengeId) {
     service._hmac(service._stateKey, `addr:${address}`)
   ])
 
+  const listedNow =
+    peek !== null &&
+    peek !== undefined &&
+    (await service._listedAddress(
+      storedString(storedFields(peek).addressHash)
+    )) !== null
+
   const outcome = service.store.transact((s) => {
     const c = s.getRef(`challenge:${challengeId}`)
     if (
@@ -101,10 +108,12 @@ export async function verify(service, request, challengeId) {
       writeStoredField(c, 'state', 'dead')
       return { ok: false }
     }
-    // R3: an unlisted challenge counts every try as wrong, so its life
-    // matches a listed challenge's: it dies after the same number of
-    // guesses, and no later step can tell the two apart.
-    if (!storedFields(c).listed) {
+    // R3: an unlisted or removed challenge counts every try as wrong,
+    // so its life matches a listed challenge's: it dies after the same
+    // number of guesses, and no later step can tell the two apart.
+    // Membership comes from the live allowlist, not the flag stored at
+    // creation, so a removed address stops verifying at once.
+    if (!listedNow) {
       writeStoredField(
         c,
         'attempts',
@@ -242,16 +251,9 @@ export async function redeem(service, request) {
   // The address is not stored with the code. It is the listed address whose
   // keyed hash the challenge recorded; an address that has since left the
   // allowlist finds no match and gets the generic answer.
-  let subject = null
-  for (const address of service.allowlist) {
-    if (
-      (await service._hmac(service._stateKey, `addr:${address}`)) ===
-      outcome.addressHash
-    ) {
-      subject = address
-      break
-    }
-  }
+  const subject = await service._listedAddress(
+    storedString(outcome.addressHash)
+  )
   if (subject === null) {
     service.log('redeem', 'unlisted', 'none')
     return respond(400, { error: GENERIC_REDEEM_ERROR })
