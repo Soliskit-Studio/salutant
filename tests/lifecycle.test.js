@@ -314,17 +314,17 @@ void test('no plain code or address is stored; purge removes expired challenges'
   assert.equal(w.store.keysWithPrefix('challenge:').length, 0)
 })
 
-void test('idempotency records are purged with the address-state window', async () => {
+void test('idempotency records are purged with the challenge purge window', async () => {
   const w = await makeWorld()
   const browser = new BrowserSession(w)
   const start = await w.app.startSignIn()
   await browser.postChallenge({
     address: OWNER,
     stateId: start.stateId,
-    idempotencyKey: 'purge-me'
+    idempotencyKey: '00000000-0000-4000-8000-000000000008'
   })
   assert.equal(w.store.keysWithPrefix('idem:').length, 1)
-  w.advance(24 * 3_600_000 + 1)
+  w.advance(3_600_000 + 1)
   w.service.purge()
   assert.equal(w.store.keysWithPrefix('idem:').length, 0)
 })
@@ -496,7 +496,7 @@ async function seededForPurge(worldOptions) {
   const create = await browser.postChallenge({
     address: OWNER,
     stateId: start.stateId,
-    idempotencyKey: 'purge-boundary'
+    idempotencyKey: '00000000-0000-4000-8000-000000000010'
   })
   const created = await readCreated(create)
   await w.service.drain()
@@ -518,7 +518,7 @@ const PURGE_DEADLINES = [
   ['challenge:', (t) => t.t0 + 30 * 60_000 + HOUR],
   ['redeem:', (t) => t.tv + 60_000 + HOUR],
   ['reservation:', (t) => t.t0 + 24 * HOUR],
-  ['idem:', (t) => t.t0 + 24 * HOUR],
+  ['idem:', (t) => t.t0 + HOUR],
   ['counter:reqaddr:', (t) => t.t0 + 24 * HOUR]
 ]
 

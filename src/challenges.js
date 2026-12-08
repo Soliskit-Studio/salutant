@@ -5,7 +5,7 @@
 // its public API and delegates here.
 
 import { respond } from './headers.js'
-import { generateCode, randomId } from './crypto.js'
+import { generateCode, randomId, openText, sealText } from './crypto.js'
 import {
   DAY_COUNTER_TTL_MS,
   MONTH_COUNTER_TTL_MS,
@@ -27,7 +27,8 @@ import {
   storedFields,
   withheldChallenge,
   writeStoredField,
-  foldAddress
+  foldAddress,
+  isIdemKey
 } from './service-helpers.js'
 import { resend } from './resends.js'
 
@@ -79,9 +80,13 @@ async function createChallengeBody(service, request) {
   // Idempotency: a double-click is one request (R5). Concurrent
   // duplicates join the in-flight response; later duplicates get the
   // recorded response. Neither does new work or sends new mail.
-  const idemKey = request.headers.get('idempotency-key')
+  // Only UUID shaped keys up to 64 characters claim an idempotency
+  // row; any other key is ignored and the request just runs.
+  const idemKey = isIdemKey(request.headers.get('idempotency-key'))
+    ? request.headers.get('idempotency-key')
+    : null
   /** @param {unknown} recorded */
-  const replay = (recorded) => {
+  const replay = async (recorded) => {
     const r = respond(
       storedFields(recorded).status === undefined
         ? undefined
@@ -90,8 +95,17 @@ async function createChallengeBody(service, request) {
     )
     // The replay must carry the original binding cookie, or a
     // fresh-browser retry could never verify the challenge it
-    // already paid for (R2, R5).
-    if (storedFields(recorded).setCookie)
+    // already paid for (R2, R5). Storage holds it sealed, never as a
+    // usable value.
+    if (storedFields(recorded).sealedCookie)
+      r.headers.append(
+        'set-cookie',
+        await openText(
+          service._sealKey,
+          String(storedFields(recorded).sealedCookie)
+        )
+      )
+    else if (storedFields(recorded).setCookie)
       r.headers.append('set-cookie', String(storedFields(recorded).setCookie))
     return r
   }
@@ -124,21 +138,26 @@ async function createChallengeBody(service, request) {
    * @param {Record<string, unknown>} respBody
    * @param {string | null} [setCookie]
    */
-  const respondAndRecord = (
+  const respondAndRecord = async (
     status,
     respBody,
     /** @type {string | null} */ setCookie = null
   ) => {
     if (idemKey) {
+      /** @type {import('./service-helpers.js').ReplayRecord} */
       const recorded = {
         status,
         body: respBody,
-        setCookie,
+        sealedCookie: setCookie
+          ? await sealText(service._sealKey, setCookie)
+          : null,
         createdAtMs: service.clock()
       }
-      service.store.transact((s) => {
-        s.set(`idem:${idemKey}`, recorded)
-      })
+      // A 400 has no side effect to protect, so it is not recorded.
+      if (status !== 400)
+        service.store.transact((s) => {
+          s.set(`idem:${idemKey}`, recorded)
+        })
       markDone?.(recorded)
       service._inflight.delete(idemKey)
     }

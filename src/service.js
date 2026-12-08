@@ -9,7 +9,12 @@
 // public housekeeping hooks.
 
 import { respond } from './headers.js'
-import { hmacSha256, importHmacKey, toBase64Url } from './crypto.js'
+import {
+  hmacSha256,
+  importAesGcmKey,
+  importHmacKey,
+  toBase64Url
+} from './crypto.js'
 import { drainSends, purgeRecords } from './cleanup.js'
 import { route } from './routing.js'
 import { foldAddress, isEpoch, writeStoredField } from './service-helpers.js'
@@ -87,9 +92,14 @@ export class SalutantService {
     this._keysReady = Promise.all([
       importHmacKey(codeHmacKeyBytes),
       importHmacKey(stateHmacKeyBytes)
-    ]).then(([codeKey, stateKey]) => {
+    ]).then(async ([codeKey, stateKey]) => {
       this._codeKey = codeKey
       this._stateKey = stateKey
+      // The seal key is derived, so a recorded replay answer never holds
+      // a usable binding value in storage.
+      this._sealKey = await importAesGcmKey(
+        await hmacSha256(stateKey, 'idem-cookie-seal')
+      )
       return undefined
     })
   }

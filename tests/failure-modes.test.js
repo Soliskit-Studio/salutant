@@ -93,7 +93,7 @@ void test('a double-click is one request', async () => {
   const w = await makeWorld()
   const browser = new BrowserSession(w)
   const start = await w.app.startSignIn()
-  const key = 'click-123'
+  const key = '00000000-0000-4000-8000-000000000001'
   const [r1, r2] = await Promise.all([
     browser.postChallenge({
       address: OWNER,
@@ -138,7 +138,7 @@ void test('a request without an idempotency header stays separate from the liter
   const firstResponse = await browser1.postChallenge({
     address: OWNER,
     stateId: first.stateId,
-    idempotencyKey: 'null'
+    idempotencyKey: '00000000-0000-4000-8000-000000000007'
   })
   const firstBody = await readCreated(firstResponse)
   assert.equal(firstResponse.status, 200)
@@ -282,7 +282,7 @@ void test('an idempotent replay carries the binding cookie, so a fresh-browser r
   const browser1 = new BrowserSession(w)
   const browser2 = new BrowserSession(w) // the retry, after the first response was lost
   const start = await w.app.startSignIn()
-  const key = 'retry-abc'
+  const key = '00000000-0000-4000-8000-000000000002'
   await browser1.postChallenge({
     address: OWNER,
     stateId: start.stateId,
@@ -422,7 +422,7 @@ void test('after a failed send the provider is called once, and repeating the sa
   })
   const browser = new BrowserSession(w)
   const start = await w.app.startSignIn()
-  const key = 'failed-send-key-1'
+  const key = '00000000-0000-4000-8000-000000000003'
   const created = await readCreated(
     await browser.postChallenge({
       address: OWNER,
@@ -470,7 +470,7 @@ void test('a request that throws after registering its key does not block a same
   const w = await makeWorld()
   const browser = new BrowserSession(w)
   const start = await w.app.startSignIn()
-  const key = 'throws-after-register'
+  const key = '00000000-0000-4000-8000-000000000004'
   const original = w.store.transact.bind(w.store)
   let armed = true
   w.store.transact = (fn) =>
@@ -521,7 +521,7 @@ void test('a request that throws after registering its key does not block a same
 void test('a request that throws before registering its key leaves no stale entry for a same-key retry', async () => {
   const w = await makeWorld()
   const start = await w.app.startSignIn()
-  const key = 'throws-before-register'
+  const key = '00000000-0000-4000-8000-000000000005'
   w.epoch.available = false
   const first = await new BrowserSession(w).postChallenge({
     address: OWNER,
@@ -576,7 +576,7 @@ function within(promise, label) {
 void test('a duplicate already waiting on a request that then throws gets the closed 500, and a later same-key retry works', async () => {
   const w = await makeWorld()
   const start = await w.app.startSignIn()
-  const key = 'duplicate-waits-then-throws'
+  const key = '00000000-0000-4000-8000-000000000006'
   const body = { address: OWNER, stateId: start.stateId, idempotencyKey: key }
 
   // Hold the first request at its keyed hashes, after it registered its key.
@@ -775,4 +775,44 @@ void test('an app removed from the settings mid sign-in gets the generic refusal
     address: OWNER
   })
   assert.ok((await readVerified(ok)).code, 'the same code still works')
+})
+
+void test('only UUID shaped keys up to 64 characters are recorded, and the stored row holds no usable binding value', async () => {
+  const w = await makeWorld()
+  const browser = new BrowserSession(w)
+  const start = await w.app.startSignIn()
+  const long = await browser.postChallenge({
+    address: OWNER,
+    stateId: start.stateId,
+    idempotencyKey: 'k'.repeat(5000)
+  })
+  assert.equal(long.status, 200)
+  assert.equal(w.store.keysWithPrefix('idem:').length, 0, 'long key ignored')
+  const key = '00000000-0000-4000-8000-000000000020'
+  const ok = await browser.postChallenge({
+    address: OWNER,
+    stateId: start.stateId,
+    idempotencyKey: key
+  })
+  const cookie = ok.headers.getSetCookie()[0]
+  const binding = cookie.split(';')[0].split('=')[1]
+  assert.ok(binding, 'a binding value was set')
+  const rows = w.store.keysWithPrefix('idem:')
+  assert.equal(rows.length, 1)
+  assert.ok(
+    !JSON.stringify(w.store.get(rows[0])).includes(binding),
+    'the stored row holds no raw binding value'
+  )
+})
+
+void test('a 400 answer is not recorded under its idempotency key', async () => {
+  const w = await makeWorld()
+  const browser = new BrowserSession(w)
+  const res = await browser.postChallenge({
+    address: OWNER,
+    stateId: 'short',
+    idempotencyKey: '00000000-0000-4000-8000-000000000021'
+  })
+  assert.equal(res.status, 400)
+  assert.equal(w.store.keysWithPrefix('idem:').length, 0)
 })
