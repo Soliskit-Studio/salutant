@@ -749,3 +749,30 @@ void test('a malformed percent escape in the challenge id gets the generic rejec
     'no internal error is logged'
   )
 })
+
+void test('an app removed from the settings mid sign-in gets the generic refusal and the code is not used up', async () => {
+  const w = await makeWorld()
+  const browser = new BrowserSession(w)
+  const start = await w.app.startSignIn()
+  const created = await readCreated(
+    await browser.postChallenge({ address: OWNER, stateId: start.stateId })
+  )
+  await w.service.drain()
+  const code = w.mailer.lastCode()
+  const apps = w.service.apps
+  w.service.apps = []
+  const refused = await browser.verify({
+    challengeId: created.challengeId,
+    code,
+    address: OWNER
+  })
+  assert.equal(refused.status, 200)
+  assert.deepEqual(await refused.json(), { error: 'invalid_or_expired_code' })
+  w.service.apps = apps
+  const ok = await browser.verify({
+    challengeId: created.challengeId,
+    code,
+    address: OWNER
+  })
+  assert.ok((await readVerified(ok)).code, 'the same code still works')
+})

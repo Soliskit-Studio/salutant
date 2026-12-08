@@ -90,6 +90,13 @@ export async function verify(service, request, challengeId) {
     ) {
       return { ok: false }
     }
+    // An app removed from the settings while a sign-in was open: refuse
+    // without using the code or counting a try, so the person is not
+    // left with a spent code and a failed sign-in.
+    const appStillConfigured = configuredApps(service.apps).some(
+      (app) => configuredAppOrigin(app) === storedFields(c).appOrigin
+    )
+    if (!appStillConfigured) return { ok: false }
     if (Number(storedFields(c).attempts) >= service.config.maxAttempts) {
       writeStoredField(c, 'state', 'dead')
       return { ok: false }
