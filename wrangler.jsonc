@@ -15,6 +15,9 @@
   "vars": {
     "SERVICE_ORIGIN": "https://salutant.soliskit.com"
   },
+  // Workers Logs keeps console output for 7 days on the Free plan, which
+  // is the service log retention (R13). Sampling stays at 100%.
+  "observability": { "enabled": true, "head_sampling_rate": 1 },
   "durable_objects": {
     "bindings": [{ "name": "SALUTANT_STORE", "class_name": "SalutantStoreDO" }]
   },

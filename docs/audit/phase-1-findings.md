@@ -167,10 +167,10 @@ The epoch rule (finding 1) is the planned protection for restored data.
 
 The local service appends events to an in-memory array in
 [src/service.js](../../src/service.js), in the constructor and log method.
-The log method drops entries older than the 14-day retention each time it
-logs an event (checked December 7, 2026). The earlier October 12, 2026
+The log method drops entries older than the 7-day retention each time it
+logs an event (checked December 8, 2026). The earlier October 12, 2026
 finding that nothing aged out the entries is resolved. The in-memory log
-array is still the production log: the entry passes no log destination.
+array is also written to the worker console, which Workers Logs keeps for 7 days (E14).
 
 ## 5. Codes stay tied to the requesting browser (R2, R8)
 

@@ -3,9 +3,10 @@
 // only: a fake object namespace and the same in-memory SQLite storage
 // shim the store tests use. Requests are static page assets, which are
 // answered before any mail call, so nothing leaves the process.
-import { test } from 'node:test'
+import { test, mock } from 'node:test'
+import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
-import entry, { SalutantStoreDO } from '../src/entry.js'
+import entry, { SalutantStoreDO, ConsoleLogSink } from '../src/entry.js'
 import { createWorker } from '../src/worker.js'
 import { toBase64Url } from '../src/crypto.js'
 import { makeDOStorage, SERVICE_ORIGIN, APP_ORIGIN, OWNER } from './helpers.js'
@@ -263,4 +264,62 @@ void test('a failed service build answers a closed 500 with the full headers and
   env.CODE_HMAC_KEY = makeEnv().CODE_HMAC_KEY
   const page = await object.fetch(new Request(`${SERVICE_ORIGIN}/app.js`))
   assert.equal(page.status, 200)
+})
+
+void test('the production log sink writes each entry to the console and keeps it', () => {
+  const spy = mock.method(console, 'log', () => undefined)
+  try {
+    const sink = new ConsoleLogSink()
+    const first = {
+      time: 't1',
+      event: 'verify',
+      outcome: 'rejected',
+      source: 'h1'
+    }
+    const second = {
+      time: 't2',
+      event: 'challenge',
+      outcome: 'accepted',
+      source: 'h2'
+    }
+    assert.equal(sink.push(first, second), 2)
+    assert.deepEqual([...sink], [first, second])
+    assert.deepEqual(
+      spy.mock.calls.map((call) => call.arguments),
+      [[first], [second]]
+    )
+    sink.shift()
+    assert.equal(
+      spy.mock.callCount(),
+      2,
+      'dropping an old entry writes nothing'
+    )
+  } finally {
+    spy.mock.restore()
+  }
+})
+
+void test('the entry builds the service with the console log sink and observability is on', async () => {
+  const spy = mock.method(console, 'log', () => undefined)
+  try {
+    const object = new SalutantStoreDO(makeCtx(), makeEnv())
+    const response = await object.fetch(
+      new Request(`${SERVICE_ORIGIN}/v1/challenges`, {
+        method: 'POST',
+        headers: { origin: APP_ORIGIN, 'content-type': 'application/json' },
+        body: JSON.stringify({ address: 'nobody@example.test' })
+      })
+    )
+    assert.ok(response.status > 0)
+    const written = JSON.stringify(spy.mock.calls.map((c) => c.arguments))
+    assert.ok(spy.mock.callCount() >= 1, 'the request wrote a log entry')
+    assert.ok(!written.includes('nobody@example.test'), 'no address is logged')
+  } finally {
+    spy.mock.restore()
+  }
+  const config = readFileSync(
+    new URL('../wrangler.jsonc', import.meta.url),
+    'utf8'
+  )
+  assert.match(config, /"observability":\s*\{\s*"enabled":\s*true/)
 })

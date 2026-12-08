@@ -101,14 +101,14 @@ void test('every secret pattern matches its shape and a clean file passes', () =
   )
 })
 
-void test('a logged event drops entries older than 14 days and keeps newer ones', async () => {
+void test('a logged event drops entries older than 7 days and keeps newer ones', async () => {
   const w = await makeWorld()
   const day = 24 * 3_600_000
   w.service.log('challenge', 'accepted', 'old')
   w.advance(1 * day)
   w.service.log('challenge', 'accepted', 'recent')
-  w.advance(14 * day - 1)
-  // The first entry is now 15 days minus 1 ms old, the second is 14 days minus 1 ms old.
+  w.advance(7 * day - 1)
+  // The first entry is now 8 days minus 1 ms old, the second is 7 days minus 1 ms old.
   w.service.log('verify', 'rejected', 'new')
   assert.deepEqual(
     w.logSink.map((e) => e.source),
@@ -122,10 +122,10 @@ void test('a logged event drops entries older than 14 days and keeps newer ones'
   )
 })
 
-void test('an entry exactly 14 days old is kept', async () => {
+void test('an entry exactly 7 days old is kept', async () => {
   const w = await makeWorld()
   w.service.log('challenge', 'accepted', 'edge')
-  w.advance(14 * 24 * 3_600_000)
+  w.advance(7 * 24 * 3_600_000)
   w.service.log('verify', 'rejected', 'now')
   assert.deepEqual(
     w.logSink.map((e) => e.source),

@@ -41,7 +41,7 @@ export const DEFAULT_CONFIG = {
   endpointCacheSeconds: 300,
   addressStateTtlMs: 24 * 3_600_000,
   challengePurgeMs: 3_600_000, // one hour after expiry: records never live 24h (R6)
-  logRetentionMs: 14 * 24 * 3_600_000 // service logs are kept 14 days
+  logRetentionMs: 7 * 24 * 3_600_000 // service logs are kept 7 days
 }
 
 /**
