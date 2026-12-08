@@ -115,12 +115,12 @@ void test('wrong and sibling origins are not served and cannot start challenges'
     'https://evil.app.example.test',
     'https://app.example.test.evil.test'
   ]) {
-    const page = await browser.getPage(origin, 'x'.repeat(24))
+    const page = await browser.getPage(origin, 'x'.repeat(43))
     assert.equal(page.status, 400, origin)
     const res = await browser.postChallenge({
       address: OWNER,
       appOrigin: origin,
-      stateId: 'x'.repeat(24)
+      stateId: 'x'.repeat(43)
     })
     assert.equal(res.status, 400, origin)
   }
@@ -341,7 +341,7 @@ void test(
         if (m.type() === 'error') problems.push(m.text())
       })
       await page.goto(
-        `${origin}/?app=${encodeURIComponent(APP_ORIGIN)}&state=${'x'.repeat(24)}`
+        `${origin}/?app=${encodeURIComponent(APP_ORIGIN)}&state=${'x'.repeat(43)}`
       )
       await page.fill('#address', OWNER)
       await page.click('#address-form button')
@@ -371,7 +371,7 @@ void test(
       // Same flow again, but the browser's cookies are dropped before
       // the code is entered: the right code alone is refused.
       await page.goto(
-        `${origin}/?app=${encodeURIComponent(APP_ORIGIN)}&state=${'y'.repeat(24)}`
+        `${origin}/?app=${encodeURIComponent(APP_ORIGIN)}&state=${'y'.repeat(43)}`
       )
       await page.fill('#address', OWNER)
       await page.click('#address-form button')
@@ -486,7 +486,7 @@ void test(
       browser = await launcher.launch()
       const context = await browser.newContext({ ignoreHTTPSErrors: true })
       const page = await context.newPage()
-      const start = `${origin}/?app=${encodeURIComponent(APP_ORIGIN)}&state=${'x'.repeat(24)}`
+      const start = `${origin}/?app=${encodeURIComponent(APP_ORIGIN)}&state=${'x'.repeat(43)}`
       await page.goto(start)
       await page.fill('#address', OWNER)
       await page.click('#address-form button')
