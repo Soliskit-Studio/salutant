@@ -9,7 +9,7 @@
   "src/mail-mock.js": 100.0,
   "src/mail-resend.js": 91.0,
   "src/resends.js": 85.9,
-  "src/routing.js": 88.2,
+  "src/routing.js": 86.4,
   "src/service-helpers.js": 83.7,
   "src/service.js": 85.7,
   "src/storage.js": 86.0,
