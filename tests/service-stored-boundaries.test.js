@@ -55,7 +55,7 @@ function create(w, key = null) {
       body: JSON.stringify({
         address: OWNER,
         appOrigin: APP_ORIGIN,
-        stateId: 'boundary-state-0001'
+        stateId: 'boundary-state-0001'.padEnd(43, '0')
       })
     })
   )

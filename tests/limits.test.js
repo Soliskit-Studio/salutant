@@ -189,7 +189,7 @@ void test('oversize bodies are refused', async () => {
         address: 'someone@example.test',
         pad: 'x'.repeat(3000),
         appOrigin: 'https://app.example.test',
-        stateId: 'y'.repeat(24)
+        stateId: 'y'.repeat(43)
       })
     })
   )
@@ -734,7 +734,7 @@ const ALIGNED = Date.UTC(2026, 0, 1)
  */
 async function create(_w, browser, address = OWNER) {
   return readCreated(
-    await browser.postChallenge({ address, stateId: 's'.repeat(24) })
+    await browser.postChallenge({ address, stateId: 's'.repeat(43) })
   )
 }
 
@@ -772,23 +772,23 @@ void test('rolling sends age out individually at 30 minutes; requests age out ov
   // cap, which resends now share with creation.
   for (let i = 0; i < 2; i++)
     assert.equal(
-      (await b.postChallenge({ address: OWNER, stateId: 's'.repeat(24) }))
+      (await b.postChallenge({ address: OWNER, stateId: 's'.repeat(43) }))
         .status,
       200
     )
   assert.equal(
-    (await b.postChallenge({ address: OWNER, stateId: 's'.repeat(24) })).status,
+    (await b.postChallenge({ address: OWNER, stateId: 's'.repeat(43) })).status,
     429
   )
   w.setNow(ALIGNED + 60 * 60_000)
   assert.equal(
-    (await b.postChallenge({ address: OWNER, stateId: 's'.repeat(24) })).status,
+    (await b.postChallenge({ address: OWNER, stateId: 's'.repeat(43) })).status,
     429,
     'the rolling window still holds the requests from half an hour ago'
   )
   w.advance(60 * 60_000 + 1)
   assert.equal(
-    (await b.postChallenge({ address: OWNER, stateId: 's'.repeat(24) })).status,
+    (await b.postChallenge({ address: OWNER, stateId: 's'.repeat(43) })).status,
     200,
     'every earlier request has aged out of the window'
   )

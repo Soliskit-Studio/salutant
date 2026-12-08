@@ -32,6 +32,10 @@ import {
 } from './service-helpers.js'
 import { resend } from './resends.js'
 
+// A sign-in state id is a SHA-256 digest in base64url: 43 characters. Anything
+// else is refused at the start, so no stored state can fail to decode later.
+const STATE_ID_RE = /^[A-Za-z0-9_-]{43}$/
+
 // POST /v1/challenges
 //
 // Body: { address, appOrigin, stateId } to start a challenge, or
@@ -182,7 +186,7 @@ async function createChallengeBody(service, request) {
     !address ||
     !app ||
     typeof fields.stateId !== 'string' ||
-    fields.stateId.length < 16
+    !STATE_ID_RE.test(fields.stateId)
   ) {
     service.log('challenge', 'rejected_request', sourceHash)
     return respondAndRecord(400, { error: 'bad_request' })

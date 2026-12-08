@@ -186,3 +186,17 @@ void test('a JSON null body fails closed without a redemption', async () => {
   assert.equal(res.status, 500)
   assert.deepEqual(await res.json(), { error: 'unavailable' })
 })
+
+void test('a stored state that cannot be decoded is a generic refusal, not a 500', async () => {
+  const w = await makeWorld()
+  const r = await honestSignIn(w, { redeem: false })
+  const keys = w.store.keysWithPrefix('redeem:')
+  assert.equal(keys.length, 1)
+  w.store.transact((s) => {
+    const record = s.getRef(keys[0])
+    assert.ok(typeof record === 'object' && record !== null)
+    Reflect.set(record, 'stateId', '!!!not base64url!!!')
+    s.set(keys[0], record)
+  })
+  await expectRefused(await postRedeem(w, goodBody(r)))
+})

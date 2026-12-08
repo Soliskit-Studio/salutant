@@ -120,7 +120,7 @@ void test('wrong and sibling origins are not served and cannot start challenges'
     const res = await browser.postChallenge({
       address: OWNER,
       appOrigin: origin,
-      stateId: 'x'.repeat(24)
+      stateId: 'x'.repeat(43)
     })
     assert.equal(res.status, 400, origin)
   }
