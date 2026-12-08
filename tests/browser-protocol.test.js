@@ -11,6 +11,7 @@ import {
   BrowserSession,
   honestSignIn,
   OWNER,
+  STRANGER,
   SERVICE_ORIGIN,
   APP_ORIGIN,
   readCreated,
@@ -87,6 +88,23 @@ void test('end to end: address, code, redeem, session - with only first-party co
       !r.start.setCookie.toLowerCase().includes('domain='),
     'the app secret cookie is host-only'
   )
+})
+
+void test('the binding cookie dies with the code', async () => {
+  // Created and refused starts both set the binding cookie with a
+  // Max-Age matching the 30-minute code life.
+  const w = await makeWorld()
+  const browser = new BrowserSession(w)
+  const start = await w.app.startSignIn()
+  for (const address of [OWNER, STRANGER]) {
+    const res = await browser.postChallenge({
+      address,
+      stateId: start.stateId
+    })
+    const lines = res.headers.getSetCookie()
+    assert.equal(lines.length, 1)
+    assert.ok(lines[0].includes('Max-Age=1800'), lines[0])
+  }
 })
 
 void test('wrong and sibling origins are not served and cannot start challenges', async () => {
