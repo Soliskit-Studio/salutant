@@ -285,15 +285,25 @@ void test('an accepted response rejects if the send record disappeared while awa
 void test('reconcile stays unknown for a send record without a usable recipient hash or attempt time', async () => {
   const f = stubFetch([])
   const a = adapter(f)
-  a.sends.set('req-x', {
-    toHash: 5,
-    subject: MSG.subject,
-    attemptedAtMs: Date.now()
-  })
-  a.sends.set('req-y', {
-    toHash: await a.addressHash(MSG.to),
-    subject: MSG.subject
-  })
+  a.sends.set(
+    'req-x',
+    /** @type {{ toHash: string, subject: string, attemptedAtMs: number }} */ (
+      /** @type {unknown} */ ({
+        toHash: 5,
+        subject: MSG.subject,
+        attemptedAtMs: Date.now()
+      })
+    )
+  )
+  a.sends.set(
+    'req-y',
+    /** @type {{ toHash: string, subject: string, attemptedAtMs: number }} */ (
+      /** @type {unknown} */ ({
+        toHash: await a.addressHash(MSG.to),
+        subject: MSG.subject
+      })
+    )
+  )
   assert.deepEqual(await a.reconcile('req-x'), { state: 'unknown' })
   assert.deepEqual(await a.reconcile('req-y'), { state: 'unknown' })
   assert.equal(f.calls.length, 0)
