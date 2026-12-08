@@ -42,7 +42,7 @@ const PATTERNS = [
   /AKIA[0-9A-Z]{16}/, // AWS access key id
   /xox[baprs]-[0-9A-Za-z-]{10,}/, // Slack tokens
   /sk_live_[0-9a-zA-Z]{10,}/, // Stripe live key
-  /re_[0-9a-zA-Z]{20,}/ // Resend API key shape
+  /re_[0-9a-zA-Z_-]{20,}/ // Resend API key shape (letters, digits, underscores, hyphens)
 ]
 
 /** @param {string} dir @returns {Generator<string, void, unknown>} */
@@ -86,7 +86,7 @@ void test('every secret pattern matches its shape and a clean file passes', () =
     'AKIA' + 'A'.repeat(16),
     'xoxb-' + 'a'.repeat(10),
     'sk_live_' + 'a'.repeat(10),
-    're_' + 'a'.repeat(20)
+    're_' + 'a'.repeat(8) + '_' + 'b'.repeat(23) + '-c'
   ]
   assert.equal(samples.length, PATTERNS.length)
   for (const sample of samples) {
