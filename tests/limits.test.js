@@ -224,10 +224,11 @@ void test('address-linked state expires within 24 hours; the monthly count does 
   await browser.postChallenge({ address: OWNER, stateId: start.stateId })
   const now = w.getNow()
   for (const k of w.store.keysWithPrefix('counter:reqaddr:')) {
-    assert.ok(
-      counterExpiry(w.store.transact((s) => s.getRef(k))) - now <=
-        24 * 3_600_000
+    const record = /** @type {{ expiresAtMs?: unknown }} */ (
+      w.store.transact((s) => s.getRef(k))
     )
+    assert.ok(typeof record.expiresAtMs === 'number')
+    assert.ok(record.expiresAtMs - now <= 24 * 3_600_000)
   }
   const monthKey = w.store.keysWithPrefix('counter:sendmonth:')[0]
   assert.ok(
@@ -737,7 +738,7 @@ async function create(_w, browser, address = OWNER) {
   )
 }
 
-void test('rolling sends age out individually at 30 minutes; requests stay hourly', async () => {
+void test('rolling sends age out individually at 30 minutes; requests age out over a rolling hour', async () => {
   const w = await makeWorld({
     now: ALIGNED,
     config: { activeChallengesPerAddress: 100 }
@@ -782,7 +783,14 @@ void test('rolling sends age out individually at 30 minutes; requests stay hourl
   w.setNow(ALIGNED + 60 * 60_000)
   assert.equal(
     (await b.postChallenge({ address: OWNER, stateId: 's'.repeat(24) })).status,
-    200
+    429,
+    'the rolling window still holds the requests from half an hour ago'
+  )
+  w.advance(60 * 60_000 + 1)
+  assert.equal(
+    (await b.postChallenge({ address: OWNER, stateId: 's'.repeat(24) })).status,
+    200,
+    'every earlier request has aged out of the window'
   )
 })
 
@@ -1099,6 +1107,44 @@ void test('resends count toward the per-address hourly request limit, shared wit
     strangerBody,
     'listed and unlisted addresses get identical limit responses (R3)'
   )
+})
+
+void test('the hourly request limits use a rolling window, so a burst across the clock hour still counts', async () => {
+  const HOUR_MS = 3_600_000
+  const w = await makeWorld({ now: ALIGNED })
+  const browser = new BrowserSession(w)
+  w.setNow(ALIGNED + HOUR_MS - 10_000) // ten seconds before the clock hour
+  for (let i = 0; i < 10; i++) {
+    const res = await browser.resend({
+      challengeId: `burst-${String(i)}`,
+      address: OWNER
+    })
+    assert.equal(res.status, 200, `request ${String(i)} passes`)
+  }
+  w.advance(10_000) // cross the clock hour
+  const eleventh = await browser.resend({
+    challengeId: 'burst-10',
+    address: OWNER
+  })
+  assert.equal(
+    eleventh.status,
+    429,
+    'the burst before the boundary still counts'
+  )
+  w.advance(HOUR_MS) // every earlier request leaves the rolling window
+  for (let i = 0; i < 10; i++) {
+    const res = await browser.resend({
+      challengeId: `later-${String(i)}`,
+      address: OWNER
+    })
+    assert.equal(
+      res.status,
+      200,
+      `request ${String(i)} passes once the window moves on`
+    )
+  }
+  const last = await browser.resend({ challengeId: 'later-10', address: OWNER })
+  assert.equal(last.status, 429, 'the window holds a full hour of requests')
 })
 
 void test('source keys: one IPv6 /64 shares a source, a mapped IPv4 address shares its IPv4 source', async () => {

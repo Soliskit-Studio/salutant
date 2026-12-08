@@ -10,13 +10,13 @@ import {
   DAY_COUNTER_TTL_MS,
   MONTH_COUNTER_TTL_MS,
   bump,
+  bumpRequest,
   codeHmacMessage,
   configuredAppOrigin,
   configuredApps,
   cookieNameFragment,
   dayWindow,
   fieldsOf,
-  hourWindow,
   jsonBody,
   monthWindow,
   readCounter,
@@ -190,20 +190,20 @@ async function createChallengeBody(service, request) {
   // reveals an allowed address (R3).
   const gate = service.store.transact((s) => {
     if (
-      bump(
+      bumpRequest(
         s,
-        `reqsrc:${sourceHash}`,
-        hourWindow(now),
+        'reqsrc',
+        sourceHash,
         service.config.addressStateTtlMs,
         now
       ) > service.config.requestsPerSourcePerHour
     )
       return 'rate_limited'
     if (
-      bump(
+      bumpRequest(
         s,
-        `reqaddr:${addressHash}`,
-        hourWindow(now),
+        'reqaddr',
+        addressHash,
         service.config.addressStateTtlMs,
         now
       ) > service.config.requestsPerAddressPerHour

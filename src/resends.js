@@ -9,9 +9,9 @@ import {
   DAY_COUNTER_TTL_MS,
   MONTH_COUNTER_TTL_MS,
   bump,
+  bumpRequest,
   codeHmacMessage,
   dayWindow,
-  hourWindow,
   monthWindow,
   readCounter,
   readRecentSends,
@@ -50,20 +50,20 @@ export async function resend(
   // reveals an allowed address (R3).
   const gate = service.store.transact((s) => {
     if (
-      bump(
+      bumpRequest(
         s,
-        `reqsrc:${sourceHash}`,
-        hourWindow(now),
+        'reqsrc',
+        sourceHash,
         service.config.addressStateTtlMs,
         now
       ) > service.config.requestsPerSourcePerHour
     )
       return 'rate_limited'
     if (
-      bump(
+      bumpRequest(
         s,
-        `reqaddr:${addressHash}`,
-        hourWindow(now),
+        'reqaddr',
+        addressHash,
         service.config.addressStateTtlMs,
         now
       ) > service.config.requestsPerAddressPerHour
