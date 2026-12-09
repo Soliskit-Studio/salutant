@@ -130,6 +130,17 @@ export function foldAddress(address) {
   return address.trim().toLowerCase()
 }
 
+// Each challenge record lives under its own address's prefix, so the
+// active-challenge cap reads only that address's records instead of
+// every stored challenge.
+/**
+ * @param {string} addressHash
+ * @param {string} challengeId
+ */
+export function challengeKey(addressHash, challengeId) {
+  return `challenge:${addressHash}:${challengeId}`
+}
+
 // The generic refusal: random stand-in ids and a binding-shaped cookie,
 // indistinguishable from an acceptance on the wire (R3). The ids name
 // no record and the cookie binds nothing.

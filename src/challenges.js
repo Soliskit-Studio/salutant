@@ -27,6 +27,7 @@ import {
   storedFields,
   withheldChallenge,
   writeStoredField,
+  challengeKey,
   foldAddress,
   isIdemKey
 } from './service-helpers.js'
@@ -251,7 +252,9 @@ async function createChallengeBody(service, request) {
   // never bumps its send counter.
   const verdict = service.store.transact((s) => {
     const openCount = s
-      .keysWithPrefix('challenge:')
+      // Only this address's prefix: every stored challenge used to be
+      // read here, which grew without bound as records piled up.
+      .keysWithPrefix(`challenge:${addressHash}:`)
       // A plain read: getRef would mark every stored challenge changed
       // and rewrite each one on commit.
       .map((k) => s.get(k))
@@ -276,7 +279,7 @@ async function createChallengeBody(service, request) {
       // every class. The reservation outcome 'withheld' can never be
       // delivered, so verify always rejects it (R5), and no send
       // budget is touched because no mail goes out.
-      s.set(`challenge:${challengeId}`, {
+      s.set(challengeKey(addressHash, challengeId), {
         id: challengeId,
         addressHash,
         appOrigin: storedFields(app).origin,
@@ -308,7 +311,7 @@ async function createChallengeBody(service, request) {
     // check (R5). Only after it exists may the adapter run. The
     // record carries the epoch (R14) and only keyed hashes of the
     // address (R2, R6); the address itself is never stored.
-    s.set(`challenge:${challengeId}`, {
+    s.set(challengeKey(addressHash, challengeId), {
       id: challengeId,
       addressHash,
       appOrigin: storedFields(app).origin,

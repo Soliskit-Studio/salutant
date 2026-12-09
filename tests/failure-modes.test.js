@@ -7,7 +7,8 @@ import {
   BrowserSession,
   OWNER,
   readCreated,
-  readVerified
+  readVerified,
+  challengeKeyFor
 } from './helpers.js'
 
 void test('an uncertain send is not retried, counts against budget, and is reconciled', async () => {
@@ -152,11 +153,15 @@ void test('a request without an idempotency header stays separate from the liter
   await w.service.drain()
   assert.equal(secondResponse.status, 200)
   assert.equal(secondBody.status, 'ok')
-  const secondChallenge = w.store.get(`challenge:${secondBody.challengeId}`)
+  const secondChallenge = w.store.get(
+    await challengeKeyFor(w, OWNER, secondBody.challengeId)
+  )
   assert.ok(secondChallenge, 'the fresh request has a saved challenge')
   assert.equal(challengeRecord(secondChallenge).stateId, second.stateId)
   assert.equal(
-    challengeRecord(w.store.get(`challenge:${firstBody.challengeId}`)).stateId,
+    challengeRecord(
+      w.store.get(await challengeKeyFor(w, OWNER, firstBody.challengeId))
+    ).stateId,
     first.stateId
   )
   assert.equal(

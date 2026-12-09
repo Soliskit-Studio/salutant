@@ -8,7 +8,8 @@ import {
   OWNER,
   STRANGER,
   readCreated,
-  isRecord
+  isRecord,
+  challengeKeyFor
 } from './helpers.js'
 
 // Narrow a stored record to an object that carries the members the test
@@ -916,7 +917,9 @@ void test('email expiry text follows the configured lifetime on creates and rese
       )
     assert.equal(
       challengeRecord(
-        w.store.transact((s) => s.getRef(`challenge:${c.challengeId}`))
+        await challengeKeyFor(w, OWNER, c.challengeId).then((key) =>
+          w.store.transact((s) => s.getRef(key))
+        )
       ).expiresAtMs,
       ALIGNED + minutes * 60_000,
       'resend does not extend the original expiry'

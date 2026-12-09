@@ -11,7 +11,8 @@ import {
   APP_ORIGIN,
   readCreated,
   readVerified,
-  isRecord
+  isRecord,
+  challengeKeyFor
 } from './helpers.js'
 
 void test('an epoch value that is not a safe non-negative integer keeps the service closed', async () => {
@@ -132,9 +133,8 @@ void test('a zero attempt budget refuses even the right code and kills the chall
   })
   // R2: the refusal is the same generic answer as any failed verify.
   assert.deepEqual(await res.json(), { error: 'invalid_or_expired_code' })
-  const challenge = w.store.transact((s) =>
-    s.getRef(`challenge:${created.challengeId}`)
-  )
+  const key = await challengeKeyFor(w, OWNER, created.challengeId)
+  const challenge = w.store.transact((s) => s.getRef(key))
   assert.ok(
     typeof challenge === 'object' &&
       challenge !== null &&
@@ -187,7 +187,7 @@ void test('a resend naming a non-string address is answered like any resend, but
   assert.ok(isRecord(codeBody) && codeBody.code)
 })
 
-void test('a verify with non-string fields is one counted wrong try, answered generically', async () => {
+void test('a verify with non-string fields is answered generically, counting a try only when the address matches', async () => {
   const w = await makeWorld()
   const browser = new BrowserSession(w)
   const start = await w.app.startSignIn()
@@ -195,15 +195,15 @@ void test('a verify with non-string fields is one counted wrong try, answered ge
     await browser.postChallenge({ address: OWNER, stateId: start.stateId })
   )
   await w.service.drain()
+  // A non-string code under the right address is one counted wrong try.
   const res = await browser.verify({
     challengeId: created.challengeId,
     code: 123456,
-    address: 42
+    address: OWNER
   })
   assert.deepEqual(await res.json(), { error: 'invalid_or_expired_code' }) // R2 generic
-  const challenge = w.store.transact((s) =>
-    s.getRef(`challenge:${created.challengeId}`)
-  )
+  const key = await challengeKeyFor(w, OWNER, created.challengeId)
+  const challenge = w.store.transact((s) => s.getRef(key))
   assert.ok(
     typeof challenge === 'object' &&
       challenge !== null &&
@@ -212,9 +212,17 @@ void test('a verify with non-string fields is one counted wrong try, answered ge
   )
   assert.equal(challenge.attempts, 1, 'one wrong try counted')
   assert.equal(challenge.state, 'open', 'one try does not kill the challenge')
+  // A non-string address names no record's prefix, so it costs no try.
+  const odd = await browser.verify({
+    challengeId: created.challengeId,
+    code: 123456,
+    address: 42
+  })
+  assert.deepEqual(await odd.json(), { error: 'invalid_or_expired_code' }) // R2 generic
+  assert.equal(challenge.attempts, 1, 'no further try counted')
 })
 
-void test('a correct code and cookie with a different address is refused and counted', async () => {
+void test('a correct code and cookie with a different address is refused without costing a try', async () => {
   // The verify body carries the address as well as the code: a code that
   // is right for the challenge does not verify for another address.
   const w = await makeWorld()
@@ -231,16 +239,17 @@ void test('a correct code and cookie with a different address is refused and cou
     address: 'other@example.test'
   })
   assert.deepEqual(await res.json(), { error: 'invalid_or_expired_code' }) // R2 generic
-  const challenge = w.store.transact((s) =>
-    s.getRef(`challenge:${created.challengeId}`)
-  )
+  const key = await challengeKeyFor(w, OWNER, created.challengeId)
+  const challenge = w.store.transact((s) => s.getRef(key))
   assert.ok(
     typeof challenge === 'object' &&
       challenge !== null &&
       'attempts' in challenge &&
       'state' in challenge
   )
-  assert.equal(challenge.attempts, 1, 'one wrong try counted')
+  // The record lives under the submitted address's prefix, so a verify
+  // naming another address never reaches it: refusal costs no try.
+  assert.equal(challenge.attempts, 0, 'no try counted')
   assert.equal(challenge.state, 'open', 'the challenge is not consumed')
 })
 
