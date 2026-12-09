@@ -306,7 +306,7 @@ jobs:
           if [ "$verdict" = zero ]; then
             echo "No changed path is in the critical definition: mutation not triggered; the ordinary checks run separately."
           else
-            echo "Full sweep: every source file in seven balanced shards."
+            echo "Full sweep: every source file in ten balanced shards."
           fi
 
   mutation:
@@ -318,7 +318,7 @@ jobs:
     strategy:
       fail-fast: false
       # Balanced shards: the measured per-file durations (challenges about
-      # nine minutes, six files under two) are grouped into seven shards of
+      # nine minutes, six files under two) are grouped into ten shards of
       # roughly five to nine minutes each, largest first so the long pole
       # starts first and fewer jobs queue behind the shared runner cap.
       # Every listed file is mutated whole, so the mutant-identity check

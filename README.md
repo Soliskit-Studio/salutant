@@ -27,7 +27,7 @@ registered yet, so end-to-end sign-in is still unverified.
   restoring saved data safely, getting the sign-in result to the app,
   the short code and the epoch, deleting old records, tying a code to one
   browser, and timing and processor time.
-- `src/` holds the mock service and the stub app.
+- `src/` holds the service, the stub app and the mail senders (the mock sender and the Resend sender).
 - `tests/` holds the test suite, named by requirement.
 
 ## Run the tests
