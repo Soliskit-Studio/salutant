@@ -26,6 +26,7 @@ import {
   storedFields,
   storedString,
   writeStoredField,
+  challengeKey,
   foldAddress
 } from './service-helpers.js'
 
@@ -73,20 +74,25 @@ export async function verify(service, request, challengeId) {
   )
   const now = service.clock()
 
-  // Read-only step to learn the record's app origin so the keyed hash
-  // of the submitted code can be computed outside the transaction.
-  // The transaction below re-checks everything, so nothing here is
-  // trusted.
-  const peek = service.store.transact((s) => s.get(`challenge:${challengeId}`))
-  const appOrigin =
-    peek === null || peek === undefined
-      ? 'none'
-      : (storedFields(peek).appOrigin ?? 'none')
   if (body === null) throw new TypeError('request body is null')
   const fields = fieldsOf(body)
   const address =
     typeof fields.address === 'string' ? foldAddress(fields.address) : ''
   const code = typeof fields.code === 'string' ? fields.code : ''
+  const addressHash = await service._hmac(service._stateKey, `addr:${address}`)
+  // Read-only step to learn the record's app origin so the keyed hash
+  // of the submitted code can be computed outside the transaction.
+  // The transaction below re-checks everything, so nothing here is
+  // trusted. The record lives under the submitted address's prefix, so
+  // a challenge made for another address reads as absent, exactly like
+  // a challenge that was never made.
+  const peek = service.store.transact((s) =>
+    s.get(challengeKey(addressHash, challengeId))
+  )
+  const appOrigin =
+    peek === null || peek === undefined
+      ? 'none'
+      : (storedFields(peek).appOrigin ?? 'none')
   const cookiePrefix = `sb_${cookieNameFragment(challengeId)}=`
   const cookie = (request.headers.get('cookie') ?? '')
     .split(';')
@@ -96,13 +102,12 @@ export async function verify(service, request, challengeId) {
         part.startsWith(cookiePrefix) && part.length > cookiePrefix.length
     )
   const binding = cookie === undefined ? '' : cookie.slice(cookiePrefix.length)
-  const [codeHmac, bindingHmac, addressHash] = await Promise.all([
+  const [codeHmac, bindingHmac] = await Promise.all([
     service._hmac(
       service._codeKey,
       codeHmacMessage(appOrigin, 'signin', challengeId, code)
     ),
-    service._hmac(service._codeKey, `binding:${challengeId}:${binding}`),
-    service._hmac(service._stateKey, `addr:${address}`)
+    service._hmac(service._codeKey, `binding:${challengeId}:${binding}`)
   ])
 
   const listedNow =
@@ -113,7 +118,7 @@ export async function verify(service, request, challengeId) {
     )) !== null
 
   const outcome = service.store.transact((s) => {
-    const c = s.getRef(`challenge:${challengeId}`)
+    const c = s.getRef(challengeKey(addressHash, challengeId))
     if (
       !c ||
       storedFields(c).state !== 'open' ||
@@ -227,7 +232,7 @@ export async function verify(service, request, challengeId) {
     `redeem:${String(outcome.appOrigin)}:${redeemCode}`
   )
   service.store.transact((s) => {
-    const c = s.getRef(`challenge:${challengeId}`)
+    const c = s.getRef(challengeKey(addressHash, challengeId))
     if (c) writeStoredField(c, 'redeemId', redeemHmac)
     s.set(`redeem:${redeemHmac}`, {
       challengeId,

@@ -10,7 +10,8 @@ import {
   OWNER,
   STRANGER,
   readCreated,
-  isRecord
+  isRecord,
+  challengeKeyFor
 } from './helpers.js'
 import { DurableObjectStore } from '../src/do-store.js'
 
@@ -41,7 +42,8 @@ void test('a wrong code gives one generic error and counts a try', async () => {
     address: OWNER
   })
   assert.deepEqual(await wrong.json(), { error: 'invalid_or_expired_code' })
-  const c = w.store.transact((s) => s.get(`challenge:${created.challengeId}`))
+  const key = await challengeKeyFor(w, OWNER, created.challengeId)
+  const c = w.store.transact((s) => s.get(key))
   assert.equal(challengeRecord(c).attempts, 1)
 })
 

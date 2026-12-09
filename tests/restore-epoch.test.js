@@ -14,7 +14,8 @@ import {
   SERVICE_ORIGIN,
   APP_ORIGIN,
   readCreated,
-  isRecord
+  isRecord,
+  challengeKeyFor
 } from './helpers.js'
 
 // The plan requires the storage-exercising suite to run against both
@@ -198,8 +199,8 @@ for (const [driver, storeFactory] of DRIVERS) {
       'the original browser holds its binding cookie'
     )
 
-    const challengeKey = `challenge:${challengeId}`
-    const original = challengeRecord(w.store.get(challengeKey))
+    const storedKey = await challengeKeyFor(w, OWNER, challengeId)
+    const original = challengeRecord(w.store.get(storedKey))
     assert.ok(original, 'the challenge was stored')
     const { requestId } = original
     assert.ok(typeof requestId === 'string')
@@ -246,7 +247,7 @@ for (const [driver, storeFactory] of DRIVERS) {
         error: 'invalid_or_expired_code'
       })
     }
-    const locked = challengeRecord(w.store.get(challengeKey))
+    const locked = challengeRecord(w.store.get(storedKey))
     assert.equal(locked.attempts, maxAttempts)
     assert.equal(
       locked.state,
@@ -271,13 +272,13 @@ for (const [driver, storeFactory] of DRIVERS) {
       'restore replaces the entire stored state with the pre-lockout snapshot'
     )
     assert.deepEqual(
-      w.store.get(challengeKey),
+      w.store.get(storedKey),
       original,
       'restore preserves the original code, browser binding, delivery, lifetime and epoch'
     )
-    assert.equal(challengeRecord(w.store.get(challengeKey)).attempts, 0)
+    assert.equal(challengeRecord(w.store.get(storedKey)).attempts, 0)
     assert.equal(
-      challengeRecord(w.store.get(challengeKey)).state,
+      challengeRecord(w.store.get(storedKey)).state,
       'open',
       'restore actually cleared the lockout'
     )

@@ -14,7 +14,8 @@ import {
   OWNER,
   STRANGER,
   SERVICE_ORIGIN,
-  APP_ORIGIN
+  APP_ORIGIN,
+  challengeKeyFor
 } from './helpers.js'
 
 const OTHER_ORIGIN = 'https://second-app.example.test'
@@ -30,10 +31,12 @@ function addSecondApp(service) {
 
 /**
  * @param {Awaited<ReturnType<typeof makeWorld>>} w
+ * @param {string} address
  * @param {string} challengeId
  */
-function stored(w, challengeId) {
-  const record = w.store.transact((s) => s.get(`challenge:${challengeId}`))
+async function stored(w, address, challengeId) {
+  const key = await challengeKeyFor(w, address, challengeId)
+  const record = w.store.transact((s) => s.get(key))
   assert.ok(typeof record === 'object' && record !== null)
   return {
     state: Reflect.get(record, 'state'),
@@ -59,7 +62,7 @@ void test('an unlisted challenge stays open after one and two wrong codes and is
       address: STRANGER
     })
     assert.deepEqual(await res.json(), { error: 'invalid_or_expired_code' })
-    assert.deepEqual(stored(w, created.challengeId), {
+    assert.deepEqual(await stored(w, STRANGER, created.challengeId), {
       state,
       attempts: tries
     })

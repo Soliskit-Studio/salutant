@@ -9,7 +9,8 @@ import {
   OWNER,
   STRANGER,
   readCreated,
-  readVerified
+  readVerified,
+  challengeKeyFor
 } from './helpers.js'
 import { DEFAULT_CONFIG } from '../src/service.js'
 
@@ -57,9 +58,8 @@ void test('wrong guesses across challenges of one address share a daily total th
     await guess(second.browser, second.created.challengeId, secondCode, OWNER),
     GENERIC
   )
-  const challenge = w.store.transact((s) =>
-    s.getRef(`challenge:${second.created.challengeId}`)
-  )
+  const key = await challengeKeyFor(w, OWNER, second.created.challengeId)
+  const challenge = w.store.transact((s) => s.getRef(key))
   assert.ok(typeof challenge === 'object' && challenge !== null)
   assert.equal('attempts' in challenge && challenge.attempts, 1)
   assert.equal('state' in challenge && challenge.state, 'open')

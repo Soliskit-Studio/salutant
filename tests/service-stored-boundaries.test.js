@@ -6,7 +6,8 @@ import {
   OWNER,
   SERVICE_ORIGIN,
   APP_ORIGIN,
-  readCreated
+  readCreated,
+  challengeKeyFor
 } from './helpers.js'
 
 // Narrow a stored record to an object that carries the members the test
@@ -217,7 +218,7 @@ void test('rolling request counters keep nullish defaults and raw retained value
 void test('nullish challenge members fail at their first read and a primitive reservation fails after the adapter call [R5]', async () => {
   for (const value of [null, undefined]) {
     const w = await makeWorld()
-    w.store.set('challenge:malformed', value)
+    w.store.set(await challengeKeyFor(w, OWNER, 'malformed'), value)
     const response = await create(w)
     assert.equal(response.status, 500)
     assert.equal(w.mailer.attempts.length, 0)
@@ -240,7 +241,7 @@ void test('stored non-string code and binding HMACs fail at decoder use before c
   for (const field of ['codeHmac', 'bindingHmac']) {
     const { w, browser, created } = await createdWorld()
     const record = challengeRecord(
-      w.store.getRef(`challenge:${created.challengeId}`)
+      w.store.getRef(await challengeKeyFor(w, OWNER, created.challengeId))
     )
     if (field === 'codeHmac') record.codeHmac = 7
     else record.bindingHmac = 7
@@ -256,7 +257,7 @@ void test('stored non-string code and binding HMACs fail at decoder use before c
   for (const appOrigin of [null, undefined]) {
     const { w, browser, created } = await createdWorld()
     const record = challengeRecord(
-      w.store.getRef(`challenge:${created.challengeId}`)
+      w.store.getRef(await challengeKeyFor(w, OWNER, created.challengeId))
     )
     record.appOrigin = appOrigin
     const response = await browser.verify({
