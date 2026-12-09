@@ -97,32 +97,12 @@ should cover the cross-origin JSON preflight the stub does not model.
 
 ## 3. How long a revoked signing key stays trusted (R12)
 
-Result: after an emergency key revoke, an app can keep trusting the old
-key for up to 10 minutes, and the prototype stays inside that bound.
-
-Terms: a signing key is the secret the service uses to sign proofs. A
-cache is a saved copy that is reused instead of fetched again, so a
-changed key is not seen until the copy ages out. Rotation is the routine
-swap to a new key. A revoke is the emergency removal of a key.
-
-The rehearsed routine rotation kept an old-key proof valid during the
-overlap and removed it after. The rehearsed emergency revoke showed the
-allowed window: an app whose cache was warm before the revoke still
-accepted an old-key proof; once its cache ended and refresh failed, it
-rejected everything (failed closed).
-
-Finding: the 10 minute end-to-end bound (endpoint cache of 5 minutes
-plus app cache of 5 minutes) is implementable as specified. The key
-endpoint is the web address where apps fetch the public signing keys.
-The bound is a hard maximum for the owner-only trial,
-with cloud proof pending. A shorter app cache would shrink the window at
-the cost of more key-endpoint traffic.
-
-Added November 2, 2026: the adopted 10-minute bound runs from the
-owner's emergency revoke. Signing keys are read once per object build.
-The revoke-to-publication interval (object pickup) is unproved extra
-delay that must fit inside the adopted bound; measuring that pickup is
-the same cloud check as finding 1's propagation item.
+Superseded. This finding examined the signed-proof design, in which the
+service held a signing key and apps fetched the public key. That design was
+replaced by the short single-use redeem code: Salutant now holds no signing
+key and publishes no public key (see Requirements, No signing keys), so there
+is no key to rotate or revoke and the 10-minute revoke bound no longer
+applies. The original text remains in git history.
 
 ## 4. Deleting expired records (R13, R6, E10)
 

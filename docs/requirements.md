@@ -15,7 +15,7 @@ Bracketed values are proposals, not approved production settings. Local implemen
 
 ## Purpose and boundary
 
-This contract covers Milestone 1, First code. The trial is owner-only; estimated volumes are not measured demand. Salutant checks an address and issues a short single-use redeem code, and publishes its epoch. The app redeems the code once and owns its session.
+This contract covers Milestone 1, First code. The service is live since November 3, 2026. The trial is owner-only; estimated volumes are not measured demand. Salutant checks an address and issues a short single-use redeem code, and publishes its epoch. The app redeems the code once and owns its session.
 
 ## Sign-in flow
 
