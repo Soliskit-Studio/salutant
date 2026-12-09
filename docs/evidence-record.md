@@ -11,7 +11,7 @@ Entries keep their original check dates; nothing was rechecked or rerun for this
 
 ## Checks
 
-Local checks run in CI on every push ([test.yml](../.github/workflows/test.yml)): `npm test` covers the acceptance checks defined in [requirements.md](requirements.md). Real-platform checks run at deployment. Work order and current status are tracked in the [Salutant Project](https://github.com/users/soliskit/projects/8) and GitHub issues. Earlier local runs, the November 2, 2026 independent source reviews and the phase 1 exit evidence remain in git history.
+Local checks run in CI on every push ([test.yml](../.github/workflows/test.yml)): `npm test` covers the acceptance checks defined in [requirements.md](requirements.md). Real-platform checks run at deployment; the service is live since November 3, 2026. Work order and current status are tracked in the [Salutant Project](https://github.com/users/soliskit/projects/8) and GitHub issues. Earlier local runs, the November 2, 2026 independent source reviews and the phase 1 exit evidence remain in git history.
 
 ## Facts
 

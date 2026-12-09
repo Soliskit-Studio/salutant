@@ -12,8 +12,10 @@ with stand-ins. The tests run on any machine with Node.js 26.13.0 and need
 no accounts, credentials or network. The repo also holds the code that
 sends real email through Resend (`src/mail-resend.js`), the Worker entry
 (`src/entry.js`, `wrangler.jsonc`) and a manual deploy workflow
-(`.github/workflows/deploy.yml`). Phase 1 is merged. Deployment, real
-sends, and account setup each need their own go-ahead.
+(`.github/workflows/deploy.yml`). Phase 1 is merged, and the service is live at
+https://salutant.soliskit.com since November 3, 2026, on the Workers Free plan,
+in an owner-only trial: only the owner's address can sign in and no app is
+registered yet, so end-to-end sign-in is still unverified.
 
 ## Layout
 

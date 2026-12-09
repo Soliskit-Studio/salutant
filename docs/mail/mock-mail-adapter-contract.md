@@ -26,8 +26,8 @@ reconcile(requestId) -> Promise<ReconcileResult>
 ## Send results
 
 - `{ outcome: "accepted", providerId }` - the provider took the message.
-  Acceptance is not delivery. It never produces a proof, the signed
-  statement that the address was checked (requirement R5).
+  Acceptance is not delivery and not proof the address was checked
+  (requirement R5).
 - `{ outcome: "uncertain" }` - the result is unknown (timeout, network
   reset). The send may or may not have happened. The service never
   retries an uncertain send automatically; the reservation stays and
