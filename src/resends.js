@@ -18,6 +18,7 @@ import {
   recordSend,
   storedFields,
   storedString,
+  challengeKey,
   writeStoredField,
   foldAddress
 } from './service-helpers.js'
@@ -82,7 +83,7 @@ export async function resend(
   }
 
   const peek = service.store.transact((s) =>
-    s.get(`challenge:${String(body.resendOf)}`)
+    s.get(challengeKey(addressHash, String(body.resendOf)))
   )
   if (!peek || !address) {
     return respondAndRecord(200, {
@@ -106,13 +107,9 @@ export async function resend(
       code
     )
   )
-  if (addressHash !== storedFields(peek).addressHash) {
-    return respondAndRecord(200, {
-      status: 'ok',
-      requestId: randomId(16),
-      challengeId: randomId(16)
-    })
-  }
+  // A resend naming another address finds no record, since the record
+  // lives under the submitted address's prefix, and takes the generic
+  // ok above. A found record always matches the submitted address.
   // Membership comes from the live allowlist, not the flag stored at
   // creation: a removed address keeps the uniform ok answer but gets
   // no mail, exactly like an unlisted one.
@@ -121,7 +118,7 @@ export async function resend(
       storedString(storedFields(peek).addressHash)
     )) !== null
   const verdict = service.store.transact((s) => {
-    const c = s.getRef(`challenge:${String(storedFields(peek).id)}`)
+    const c = s.getRef(challengeKey(addressHash, String(storedFields(peek).id)))
     if (
       !c ||
       storedFields(c).state !== 'open' ||

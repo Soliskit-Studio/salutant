@@ -7,12 +7,27 @@ import { SalutantService } from '../src/service.js'
 import { MockMailAdapter } from '../src/mail-mock.js'
 import { StubApp } from '../src/stub-app.js'
 import { createWorker } from '../src/worker.js'
+import { challengeKey, foldAddress } from '../src/service-helpers.js'
 
 export const SERVICE_ORIGIN = 'https://salutant.example.test'
 export const APP_ORIGIN = 'https://app.example.test'
 export const OWNER = 'owner@example.test'
 export const STRANGER = 'stranger@example.test'
 export const ATTACKER = 'attacker@example.test'
+
+/**
+ * The storage key of the challenge made for an address.
+ * @param {Awaited<ReturnType<typeof makeWorld>>} world
+ * @param {string} address
+ * @param {string} challengeId
+ */
+export async function challengeKeyFor(world, address, challengeId) {
+  const addressHash = await world.service._hmac(
+    world.service._stateKey,
+    `addr:${foldAddress(address)}`
+  )
+  return challengeKey(addressHash, challengeId)
+}
 
 // Durable Object sql.exec rows hold strings, numbers, null or ArrayBuffer.
 // node:sqlite also reports bigint and Uint8Array; a Uint8Array is copied to an
