@@ -21,7 +21,7 @@
     "@stryker-mutator/instrumenter": "10.1.1",
     "@types/node": "26.6.11",
     "eslint": "10.16.0",
-    "eslint-config-prettier": "10.1.9",
+    "eslint-config-prettier": "10.2.0",
     "eslint-plugin-prettier": "5.5.7",
     "eslint-plugin-promise": "7.3.0",
     "globals": "17.15.0",
@@ -33,6 +33,6 @@
     "v8-to-istanbul": "9.3.0"
   },
   "dependencies": {
-    "wrangler": "4.156.2"
+    "wrangler": "4.172.1"
   }
 }
