@@ -35,7 +35,6 @@
     "tests/measurement/filelists.mjs",
     "tests/headers.test.js",
     "tests/logging-hygiene.test.js",
-    "tests/signing-key-jwk.test.js",
     "tests/measurement/provision.mjs",
     "tests/code-generation.test.js"
   ],
