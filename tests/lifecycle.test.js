@@ -656,14 +656,35 @@ void test('a cookie that is missing, empty or for another id is read as no bindi
   }
 })
 
+/**
+ * Holds every send until the returned function releases them.
+ * @param {Awaited<ReturnType<typeof makeWorld>>} w
+ */
+function holdSends(w) {
+  const original = w.mailer.send.bind(w.mailer)
+  /** @type {(() => void)[]} */
+  const releases = []
+  w.mailer.send = (message) =>
+    new Promise((resolve) => {
+      releases.push(() => {
+        resolve(original(message))
+      })
+    })
+  return () => {
+    for (const release of releases.splice(0)) release()
+  }
+}
+
 void test('drain empties the tracked send promises', async () => {
   const w = await makeWorld()
+  const release = holdSends(w)
   const browser = new BrowserSession(w)
   const start = await w.app.startSignIn()
   await readCreated(
     await browser.postChallenge({ address: OWNER, stateId: start.stateId })
   )
   assert.equal(w.service.pendingSends.length, 1)
+  release()
   await w.service.drain()
   assert.equal(w.service.pendingSends.length, 0)
   // A later challenge tracks its own send the same way.
@@ -672,4 +693,37 @@ void test('drain empties the tracked send promises', async () => {
     await browser.postChallenge({ address: OWNER, stateId: again.stateId })
   )
   assert.equal(w.service.pendingSends.length, 1)
+  release()
+})
+
+void test('a send leaves the tracked list by itself once it settles', async () => {
+  const w = await makeWorld()
+  const release = holdSends(w)
+  const browser = new BrowserSession(w)
+  const start = await w.app.startSignIn()
+  await readCreated(
+    await browser.postChallenge({ address: OWNER, stateId: start.stateId })
+  )
+  const [tracked] = w.service.pendingSends
+  release()
+  await tracked
+  assert.equal(w.service.pendingSends.length, 0)
+})
+
+void test('a send that throws is logged without the address or code and does not stay tracked', async () => {
+  const w = await makeWorld()
+  w.mailer.send = () => Promise.reject(new Error('provider exploded'))
+  const browser = new BrowserSession(w)
+  const start = await w.app.startSignIn()
+  await readCreated(
+    await browser.postChallenge({ address: OWNER, stateId: start.stateId })
+  )
+  await Promise.all(w.service.pendingSends)
+  assert.equal(w.service.pendingSends.length, 0)
+  const failed = w.logSink.filter((l) => l.event === 'send')
+  assert.deepEqual(
+    failed.map((l) => [l.outcome, l.source]),
+    [['failed', 'none']]
+  )
+  assert.ok(!JSON.stringify(w.logSink).includes(OWNER), 'no address in logs')
 })

@@ -200,7 +200,7 @@ export async function resend(
     })
   }
   if (listedNow) {
-    service.pendingSends.push(service._sendCode(requestId, address, code))
+    service._trackSend(requestId, address, code)
   }
   service.log('resend', 'accepted', sourceHash)
   return respondAndRecord(200, {

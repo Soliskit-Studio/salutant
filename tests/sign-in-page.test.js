@@ -79,6 +79,7 @@ function loadPage(respond) {
     },
     crypto: { randomUUID: () => `key-${String(++keyCount)}` },
     URLSearchParams,
+    URL,
     encodeURIComponent,
     JSON,
     /**
@@ -261,6 +262,33 @@ void test('a verified code carries the browser to the callback with the short co
     'https://app.example.test/cb?code=a%20b%2Bc'
   ])
   assert.equal(page.elements.resend.disabled, false)
+})
+
+void test('the short code is added to a callback that already has a query or a fragment', async () => {
+  for (const [callbackUrl, expected] of [
+    [
+      'https://app.example.test/cb?next=%2Fhome',
+      'https://app.example.test/cb?next=%2Fhome&code=c1'
+    ],
+    [
+      'https://app.example.test/cb#top',
+      'https://app.example.test/cb?code=c1#top'
+    ],
+    [
+      'https://app.example.test/cb?a=1#top',
+      'https://app.example.test/cb?a=1&code=c1#top'
+    ]
+  ]) {
+    const page = loadPage((url) =>
+      url.includes('/verify')
+        ? Promise.resolve(ok({ callbackUrl, code: 'c1' }))
+        : Promise.resolve(ok({ challengeId: 'c1' }))
+    )
+    await reachCodeStage(page)
+    page.elements.code.value = '123456'
+    await page.elements['code-form'].fire('submit')
+    assert.deepEqual(page.assigned, [expected])
+  }
 })
 
 void test('a refused start keeps the visitor on the start form with the wait or try again message', async () => {

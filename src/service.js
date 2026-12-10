@@ -215,6 +215,25 @@ export class SalutantService {
     }
   }
 
+  // Starts a send without waiting on it (R3). A send that throws is
+  // logged with no address or code, and the promise leaves the tracked
+  // list once it settles, so a failure is neither unhandled nor kept.
+  /**
+   * @param {string} requestId
+   * @param {string} address
+   * @param {string} code
+   */
+  _trackSend(requestId, address, code) {
+    const tracked = this._sendCode(requestId, address, code)
+      .catch(() => {
+        this.log('send', 'failed', 'none')
+      })
+      .finally(() => {
+        this.pendingSends = this.pendingSends.filter((p) => p !== tracked)
+      })
+    this.pendingSends.push(tracked)
+  }
+
   // Housekeeping used by tests and by the future alarm-driven purge.
   // Deleting storage does not erase point-in-time recovery; the epoch rule is what keeps a restored
   // copy safe (R14).

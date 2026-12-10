@@ -166,7 +166,9 @@ export const PAGE_JS = `(() => {
         message.textContent = 'That code did not work. Check it and try again.';
         return;
       }
-      location.assign(data.callbackUrl + '?code=' + encodeURIComponent(data.code));
+      const target = new URL(data.callbackUrl);
+      target.search = (target.search ? target.search + '&' : '?') + 'code=' + encodeURIComponent(data.code);
+      location.assign(target.href);
     } catch {
       message.textContent = 'Something went wrong. Please try again.';
     } finally {
