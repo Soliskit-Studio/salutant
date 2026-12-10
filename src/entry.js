@@ -75,31 +75,19 @@ async function buildService(store, env) {
   return service
 }
 
-// Durable Object class bound in wrangler.jsonc. Builds the service once
-// per object instance and reuses it; each request runs through the same
-// createWorker routing the local tests use, and the hourly alarm runs the
-// purge on the same single build. The alarm is the platform's private
-// scheduled invocation: no request route exposes the purge (R13, R6).
-const PURGE_INTERVAL_MS = 3_600_000
+const CLEANUP_REQUEST_URL = 'https://cleanup.invalid/'
 
-/**
- * @typedef {import('./do-store.js').DurableStorageLike & {
- *   getAlarm(): number | null | Promise<number | null>,
- *   setAlarm(time: number): void | Promise<void>
- * }} AlarmStorage
- * @typedef {{ storage: AlarmStorage,
- *   blockConcurrencyWhile<T>(callback: () => Promise<T>): Promise<T>
- * }} ServiceContext
- */
+// Durable Object class bound in wrangler.jsonc. Requests and scheduled
+// cleanup share the same service and the same stored records.
+
 /** @extends {StoreDO<ServiceBindings>} */
 export class SalutantStoreDO extends StoreDO {
   /**
-   * @param {ServiceContext} ctx
+   * @param {{ storage: import('./do-store.js').DurableStorageLike }} ctx
    * @param {ServiceBindings} env
    */
   constructor(ctx, env) {
     super(ctx, env)
-    this.ctx = ctx
     /** @type {Promise<SalutantService> | null} */
     this.servicePromise = null
     /** @type {Promise<ReturnType<typeof createWorker>> | null} */
@@ -109,14 +97,6 @@ export class SalutantStoreDO extends StoreDO {
     // here in the service's entry shape (R13), and the same sink the
     // service uses also writes it to the console.
     this.buildLog = new ConsoleLogSink()
-    // Schedule the hourly purge once per stored object. The alarm lives
-    // in the object's own storage; the getAlarm check keeps a wake from
-    // overriding the alarm that is about to run (platform guidance).
-    void ctx.blockConcurrencyWhile(async () => {
-      if (!(await ctx.storage.getAlarm())) {
-        await ctx.storage.setAlarm(Date.now() + PURGE_INTERVAL_MS)
-      }
-    })
   }
 
   service() {
@@ -134,6 +114,10 @@ export class SalutantStoreDO extends StoreDO {
 
   /** @param {Request} request */
   async fetch(request) {
+    if (request.url === CLEANUP_REQUEST_URL) {
+      await this.purgeExpired()
+      return new Response(null, { status: 204 })
+    }
     if (!this.workerPromise) {
       this.workerPromise = this.service().then((service) =>
         createWorker(service)
@@ -157,16 +141,20 @@ export class SalutantStoreDO extends StoreDO {
     return worker.fetch(request)
   }
 
-  // Hourly housekeeping (R13, R6): deletes every record past its
-  // retention. Rescheduling happens even when the purge fails, so the
-  // next successful run can purge eligible records; repeated failures
-  // can delay cleanup.
+  // One last wake may already be armed on the deployed object. It can
+  // still purge, but it must not rearm now that Cron owns the cadence.
   async alarm() {
+    await this.purgeExpired()
+  }
+
+  async purgeExpired() {
     try {
       const service = await this.service()
       service.purge()
-    } finally {
-      await this.ctx.storage.setAlarm(Date.now() + PURGE_INTERVAL_MS)
+    } catch {
+      // R13: a storage error may include record contents. Report only
+      // a fixed error to the platform, never the original error or cause.
+      throw new Error('Salutant cleanup failed')
     }
   }
 }
@@ -180,10 +168,28 @@ export class SalutantStoreDO extends StoreDO {
 export default {
   /** @param {Request} request @param {WorkerBindings} env */
   async fetch(request, env) {
+    // Only the Cron handler may send the private cleanup request.
+    if (request.url === CLEANUP_REQUEST_URL)
+      return respond(404, { error: 'not_found' })
     const stub = env.SALUTANT_STORE.get(
       env.SALUTANT_STORE.idFromName('service')
     )
     return stub.fetch(request)
+  },
+  /**
+   * @param {unknown} _event
+   * @param {WorkerBindings} env
+   * @param {{ waitUntil(promise: Promise<Response>): void }} ctx
+   */
+  scheduled(_event, env, ctx) {
+    const store = env.SALUTANT_STORE
+    const stub = store.get(store.idFromName('service'))
+    ctx.waitUntil(
+      stub.fetch(new Request(CLEANUP_REQUEST_URL)).then((response) => {
+        if (response.status !== 204) throw new Error('Salutant cleanup failed')
+        return response
+      })
+    )
   }
 }
 

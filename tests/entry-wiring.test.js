@@ -11,20 +11,8 @@ import { createWorker } from '../src/worker.js'
 import { toBase64Url } from '../src/crypto.js'
 import { makeDOStorage, SERVICE_ORIGIN, APP_ORIGIN, OWNER } from './helpers.js'
 
-// Object context stand-in: storage plus the platform's construction-time
-// gate, which the shim runs immediately.
 function makeCtx() {
-  return {
-    storage: makeDOStorage(),
-    /**
-     * @template T
-     * @param {() => Promise<T>} fn
-     * @returns {Promise<T>}
-     */
-    async blockConcurrencyWhile(fn) {
-      return await fn()
-    }
-  }
+  return { storage: makeDOStorage() }
 }
 
 // A response header the test then reads as text. A missing header fails
@@ -37,14 +25,6 @@ function headerOf(response, name) {
   const value = response.headers.get(name)
   assert.ok(value !== null, `the response has a ${name} header`)
   return value
-}
-
-// The scheduled alarm time. No alarm fails here as an assertion.
-/** @param {ReturnType<typeof makeCtx>} ctx */
-async function alarmOf(ctx) {
-  const alarm = await ctx.storage.getAlarm()
-  assert.ok(alarm !== null, 'an alarm is scheduled')
-  return alarm
 }
 
 // A worker over a registry of apps. The page route answers before any
@@ -104,6 +84,11 @@ void test('the worker forwards every request to the one named object', async () 
   const res = await entry.fetch(request, env)
   assert.equal(await res.text(), 'from the object')
   assert.deepEqual(names, ['service'])
+  const blocked = await entry.fetch(
+    new Request('https://cleanup.invalid/'),
+    env
+  )
+  assert.equal(blocked.status, 404)
   assert.deepEqual(seen, [['id:service', `${SERVICE_ORIGIN}/app.js`]])
 })
 
@@ -186,59 +171,111 @@ void test('the code-entry page is served for each registered app origin and refu
   assert.equal(refused.status, 400)
 })
 
-// Issue #106 regression: construction schedules the hourly purge alarm
-// once per stored object, and a later wake does not override it.
-void test('construction schedules the hourly alarm once', async () => {
-  const ctx = makeCtx()
-  new SalutantStoreDO(ctx, makeEnv())
-  await new Promise((resolve) => setImmediate(resolve))
-  const first = await alarmOf(ctx)
-  assert.ok(first > Date.now(), 'the first alarm is in the future')
-  new SalutantStoreDO(ctx, makeEnv())
-  await new Promise((resolve) => setImmediate(resolve))
-  assert.equal(
-    await alarmOf(ctx),
-    first,
-    'a wake keeps the already scheduled alarm'
+/** @param {{ fetch(request: Request): Promise<Response> }} object */
+function scheduledPurge(object) {
+  /** @type {Promise<Response>[]} */
+  const jobs = []
+  entry.scheduled(
+    {},
+    {
+      SALUTANT_STORE: {
+        idFromName(name) {
+          assert.equal(name, 'service')
+          return 'service-id'
+        },
+        get(id) {
+          assert.equal(id, 'service-id')
+          return object
+        }
+      }
+    },
+    {
+      waitUntil: (job) => {
+        jobs.push(job)
+      }
+    }
   )
-})
+  assert.equal(jobs.length, 1)
+  return Promise.all(jobs)
+}
 
-// Issue #106 behavior: the alarm deletes a record already past its
-// retention and reschedules itself; the same service build keeps
-// serving requests afterwards.
-void test('the alarm purges a record past its retention and reschedules', async () => {
+void test('hourly Cron purges expired records from the named object', async () => {
   const ctx = makeCtx()
   const object = new SalutantStoreDO(ctx, makeEnv())
+  assert.equal(
+    await ctx.storage.getAlarm(),
+    null,
+    'construction does not arm an alarm'
+  )
   ctx.storage.sql.exec(
     "INSERT INTO records (key, value) VALUES ('challenge:seed', ?)",
     JSON.stringify({ expiresAtMs: Date.now() - 2 * 3_600_000 })
   )
-  await object.alarm()
+  const fresh = JSON.stringify({ expiresAtMs: Date.now() + 3_600_000 })
+  ctx.storage.sql.exec(
+    "INSERT INTO records (key, value) VALUES ('challenge:fresh', ?)",
+    fresh
+  )
+  await scheduledPurge(object)
   const remaining = ctx.storage.sql
     .exec("SELECT value FROM records WHERE key = 'challenge:seed'")
     .toArray()
   assert.deepEqual(remaining, [], 'the expired record is purged')
-  assert.ok(
-    (await alarmOf(ctx)) > Date.now(),
-    'the next hourly alarm is scheduled'
+  assert.equal(
+    ctx.storage.sql
+      .exec("SELECT value FROM records WHERE key = 'challenge:fresh'")
+      .toArray().length,
+    1
+  )
+  assert.equal(
+    await ctx.storage.getAlarm(),
+    null,
+    'Cron does not arm a second scheduler'
   )
   const page = await object.fetch(new Request(`${SERVICE_ORIGIN}/app.js`))
-  assert.equal(page.status, 200, 'the same build keeps serving')
+  assert.equal(page.status, 200, 'the same object keeps serving')
 })
 
-// Issue #106 resilience: a failing purge still reschedules, so the next
-// successful run can purge eligible records.
-void test('a failing purge still reschedules the alarm', async () => {
+void test('a legacy alarm can still purge without rearming', async () => {
+  const ctx = makeCtx()
+  const object = new SalutantStoreDO(ctx, makeEnv())
+  ctx.storage.sql.exec(
+    "INSERT INTO records (key, value) VALUES ('challenge:old', ?)",
+    JSON.stringify({ expiresAtMs: Date.now() - 2 * 3_600_000 })
+  )
+  await object.alarm()
+  assert.deepEqual(
+    ctx.storage.sql
+      .exec("SELECT value FROM records WHERE key = 'challenge:old'")
+      .toArray(),
+    []
+  )
+  assert.equal(await ctx.storage.getAlarm(), null)
+})
+
+void test('Cron counts an unexpected purge response as a failure', async () => {
+  await assert.rejects(
+    scheduledPurge({
+      fetch() {
+        return Promise.resolve(
+          new Response('not a cleanup response', { status: 200 })
+        )
+      }
+    }),
+    { message: 'Salutant cleanup failed' }
+  )
+})
+
+void test('Cron reports a failed purge without exposing storage errors', async () => {
   const ctx = makeCtx()
   const object = new SalutantStoreDO(ctx, makeEnv())
   ctx.storage.sql.exec(
     "INSERT INTO records (key, value) VALUES ('challenge:bad', 'not json')"
   )
-  await assert.rejects(object.alarm(), SyntaxError)
-  assert.ok(
-    (await alarmOf(ctx)) > Date.now(),
-    'the alarm is rescheduled despite the failure'
-  )
+  await assert.rejects(scheduledPurge(object), {
+    message: 'Salutant cleanup failed'
+  })
+  assert.equal(await ctx.storage.getAlarm(), null)
 })
 
 void test('a failed service build answers a closed 500 with the full headers and is not cached', async () => {

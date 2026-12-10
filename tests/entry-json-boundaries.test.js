@@ -25,18 +25,7 @@ function envFor(overrides = {}) {
 /** @param {Awaited<ReturnType<typeof envFor>>} env */
 function objectFor(env) {
   const storage = makeDOStorage()
-  return new SalutantStoreDO(
-    {
-      storage,
-      // No platform failure policy is simulated by this construction shim.
-      /**
-       * @template T
-       * @param {() => Promise<T>} fn
-       */
-      blockConcurrencyWhile: (fn) => fn()
-    },
-    env
-  )
+  return new SalutantStoreDO({ storage }, env)
 }
 
 void test('entry allowlist keeps null and array behavior and checks invalid iteration only inside service construction', async () => {
