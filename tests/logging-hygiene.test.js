@@ -139,6 +139,18 @@ void test('the default config sets an entry cap alongside the age trim', async (
   assert.equal(w.service.config.logEntryCap, 10_000)
 })
 
+void test('a non-positive or non-integer entry cap falls back to the default', async () => {
+  for (const bad of [0, -4, 2.5, Number.NaN]) {
+    const w = await makeWorld({ config: { logEntryCap: bad } })
+    assert.equal(w.service.config.logEntryCap, 10_000)
+    w.service.log('challenge', 'accepted', 'still')
+    assert.deepEqual(
+      w.logSink.map((e) => e.source),
+      ['still']
+    )
+  }
+})
+
 void test('an entry exactly 7 days old is kept', async () => {
   const w = await makeWorld()
   w.service.log('challenge', 'accepted', 'edge')

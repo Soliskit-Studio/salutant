@@ -88,6 +88,12 @@ export class SalutantService {
     this.clock = clock
     this.logSink = logSink
     this.config = { ...DEFAULT_CONFIG, ...config }
+    if (
+      !Number.isSafeInteger(this.config.logEntryCap) ||
+      this.config.logEntryCap < 1
+    ) {
+      this.config.logEntryCap = DEFAULT_CONFIG.logEntryCap
+    }
     /** @type {Promise<void>[]} */
     this.pendingSends = []
     /** @type {Map<string | null, import('./service-helpers.js').InflightRequest>} */
