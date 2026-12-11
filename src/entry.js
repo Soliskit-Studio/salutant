@@ -32,17 +32,16 @@ import { respond } from './headers.js'
  * CODE_HMAC_KEY: string, STATE_HMAC_KEY: string }} ServiceBindings
  */
 /**
- * The service log array, with each new entry also written to the worker's
+ * The service log destination: each entry is written to the worker's
  * console as one structured object. Workers Logs (wrangler.jsonc,
  * observability) keeps console output for its own retention period; the
- * entries hold only time, event, outcome and a hashed source (R13).
- * @extends {Array<{ time: string, event: string, outcome: string, source: string }>}
+ * entries hold only time, event, outcome and a hashed source (R13), and
+ * no in-memory copy is kept.
  */
-export class ConsoleLogSink extends Array {
+export class ConsoleLogSink {
   /** @param {...{ time: string, event: string, outcome: string, source: string }} entries */
   push(...entries) {
     for (const entry of entries) console.log(entry)
-    return super.push(...entries)
   }
 }
 

@@ -294,13 +294,15 @@ void test('a failed service build answers a closed 500 with the full headers and
       'the R9 headers are set'
     )
   }
-  assert.equal(object.buildLog.length, 2)
-  assert.equal(object.buildLog[0].event, 'internal_error')
-  assert.equal(object.buildLog[0].outcome, 'closed')
-  // The same entry also goes to the console, in the same shape.
+  // Each failure goes to the console, in the same R13 shape.
   assert.equal(spy.mock.callCount(), 2)
-  assert.deepEqual(spy.mock.calls[0].arguments, [object.buildLog[0]])
-  assert.deepEqual(Object.keys(object.buildLog[0]), [
+  const [firstEntry] =
+    /** @type {[{
+     * time: string, event: string, outcome: string, source: string
+     * }]} */ (spy.mock.calls[0].arguments)
+  assert.equal(firstEntry.event, 'internal_error')
+  assert.equal(firstEntry.outcome, 'closed')
+  assert.deepEqual(Object.keys(firstEntry), [
     'time',
     'event',
     'outcome',
@@ -314,7 +316,7 @@ void test('a failed service build answers a closed 500 with the full headers and
   assert.equal(page.status, 200)
 })
 
-void test('the production log sink writes each entry to the console and keeps it', () => {
+void test('the production log sink writes each entry to the console', () => {
   const spy = mock.method(console, 'log', () => undefined)
   try {
     const sink = new ConsoleLogSink()
@@ -330,17 +332,10 @@ void test('the production log sink writes each entry to the console and keeps it
       outcome: 'accepted',
       source: 'h2'
     }
-    assert.equal(sink.push(first, second), 2)
-    assert.deepEqual([...sink], [first, second])
+    sink.push(first, second)
     assert.deepEqual(
       spy.mock.calls.map((call) => call.arguments),
       [[first], [second]]
-    )
-    sink.shift()
-    assert.equal(
-      spy.mock.callCount(),
-      2,
-      'dropping an old entry writes nothing'
     )
   } finally {
     spy.mock.restore()

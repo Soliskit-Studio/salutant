@@ -16,6 +16,11 @@ export const STRANGER = 'stranger@example.test'
 export const ATTACKER = 'attacker@example.test'
 
 /**
+ * The test-only recording sink's entry. The production sink stores nothing.
+ * @typedef {{time: string, event: string, outcome: string, source: string}} TestLogEntry
+ */
+
+/**
  * The storage key of the challenge made for an address.
  * @param {Awaited<ReturnType<typeof makeWorld>>} world
  * @param {string} address
@@ -132,7 +137,7 @@ export class ControllableEpoch {
  * @property {MemoryStore} appStore
  * @property {MockMailAdapter} mailer
  * @property {ControllableEpoch} epoch
- * @property {NonNullable<import('../src/service.js').ServiceOptions['logSink']>} logSink
+ * @property {TestLogEntry[]} logSink
  * @property {() => number} clock
  * @property {(ms: number) => void} advance
  * @property {(value: number) => void} setNow
@@ -171,7 +176,7 @@ export async function makeWorld({
   const appStore = new MemoryStore()
   const mailer = new MockMailAdapter({ behavior: mailerBehavior })
   const epoch = new ControllableEpoch(1)
-  /** @type {NonNullable<import("../src/service.js").ServiceOptions["logSink"]>} */
+  /** @type {TestLogEntry[]} */
   const logSink = []
   const service = new SalutantService({
     store,

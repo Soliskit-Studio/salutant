@@ -19,7 +19,7 @@ void test('MemoryStore can be constructed from a snapshot', () => {
 })
 
 void test('SalutantService uses the wall clock when no clock is injected', async () => {
-  /** @type {NonNullable<import('../src/service.js').ServiceOptions['logSink']>} */
+  /** @type {{time: string, event: string, outcome: string, source: string}[]} */
   const logSink = []
   const service = new SalutantService({
     store: new MemoryStore(),

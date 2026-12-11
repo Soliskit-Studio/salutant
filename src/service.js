@@ -42,8 +42,7 @@ export const DEFAULT_CONFIG = {
   redeemTtlMs: 60_000,
   endpointCacheSeconds: 300,
   addressStateTtlMs: 24 * 3_600_000,
-  challengePurgeMs: 3_600_000, // one hour after expiry: records never live 24h (R6)
-  logRetentionMs: 7 * 24 * 3_600_000 // service logs are kept 7 days
+  challengePurgeMs: 3_600_000 // one hour after expiry: records never live 24h (R6)
 }
 
 /**
@@ -58,7 +57,7 @@ export const DEFAULT_CONFIG = {
  * serviceOrigin: string, codeHmacKeyBytes: BufferSource,
  * stateHmacKeyBytes: BufferSource,
  * clock?: () => number,
- * logSink?: Array<{time: string, event: string, outcome: string, source: string}>,
+ * logSink?: {push(...entries: {time: string, event: string, outcome: string, source: string}[]): unknown},
  * config?: Partial<typeof DEFAULT_CONFIG>}} ServiceOptions
  */
 export class SalutantService {
@@ -111,22 +110,14 @@ export class SalutantService {
   }
 
   // R13: time, event type, outcome and a hashed source. Never codes
-  // or email addresses.
-  // Entries older than the retention period are dropped when the next
-  // event is logged.
+  // or email addresses. Written to the console, which Workers Logs
+  // keeps for 7 days (E14); no in-memory copy is kept.
   /**
    * @param {string} event
    * @param {string} outcome
    * @param {string} source
    */
   log(event, outcome, source) {
-    const oldest = this.clock() - this.config.logRetentionMs
-    while (
-      this.logSink.length > 0 &&
-      Date.parse(this.logSink[0].time) < oldest
-    ) {
-      this.logSink.shift()
-    }
     this.logSink.push({
       time: new Date(this.clock()).toISOString(),
       event,
