@@ -43,7 +43,8 @@ export const DEFAULT_CONFIG = {
   endpointCacheSeconds: 300,
   addressStateTtlMs: 24 * 3_600_000,
   challengePurgeMs: 3_600_000, // one hour after expiry: records never live 24h (R6)
-  logRetentionMs: 7 * 24 * 3_600_000 // service logs are kept 7 days
+  logRetentionMs: 7 * 24 * 3_600_000, // service logs are kept 7 days
+  logEntryCap: 10_000 // and trimmed to this many entries, newest kept
 }
 
 /**
@@ -125,6 +126,9 @@ export class SalutantService {
       this.logSink.length > 0 &&
       Date.parse(this.logSink[0].time) < oldest
     ) {
+      this.logSink.shift()
+    }
+    while (this.logSink.length >= this.config.logEntryCap) {
       this.logSink.shift()
     }
     this.logSink.push({

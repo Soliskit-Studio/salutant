@@ -122,6 +122,23 @@ void test('a logged event drops entries older than 7 days and keeps newer ones',
   )
 })
 
+void test('a logged event drops the oldest entries beyond the entry cap', async () => {
+  const w = await makeWorld({ config: { logEntryCap: 3 } })
+  w.service.log('challenge', 'accepted', 'one')
+  w.service.log('challenge', 'accepted', 'two')
+  w.service.log('challenge', 'accepted', 'three')
+  w.service.log('verify', 'rejected', 'four')
+  assert.deepEqual(
+    w.logSink.map((e) => e.source),
+    ['two', 'three', 'four']
+  )
+})
+
+void test('the default config sets an entry cap alongside the age trim', async () => {
+  const w = await makeWorld()
+  assert.equal(w.service.config.logEntryCap, 10_000)
+})
+
 void test('an entry exactly 7 days old is kept', async () => {
   const w = await makeWorld()
   w.service.log('challenge', 'accepted', 'edge')
