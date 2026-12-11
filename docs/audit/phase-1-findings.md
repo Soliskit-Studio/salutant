@@ -11,6 +11,14 @@ from source review at the pinned commit, not from test runs.
 
 ## 1. Restore safety (R14)
 
+Status (December 11, 2026): the signed-proof design this rehearsal
+examined is gone, so "issued proof" below no longer names anything the
+service holds; challenge records carry the epoch (`src/challenges.js`).
+`snapshot()` and `restoreFrom()` in `src/do-store.js` still exist only
+for the restore rehearsal, with no production caller. Automatic restore
+detection remains unimplemented, and the service stays fail-closed when
+the epoch is unreadable.
+
 Result: in the local restore rehearsal, a code that came back from a
 restore was rejected once the owner raised the epoch. The service did
 not notice the restore on its own. The test set the epoch as unreadable
@@ -49,6 +57,13 @@ It needs a cloud test that changes the value and measures propagation.
 Until that test passes, restore stays fail-closed by policy.
 
 ## 2. Returning the sign-in result to the app (R16)
+
+Status (December 11, 2026): the CSP consequence stated below is stale.
+`src/headers.js` sets `connect-src 'self'` only, with no per-request
+app origin, and `form-action 'none'` remains the default. The state-id
+open item below is resolved: a state id must be a 43-character
+base64url SHA-256 digest and anything else is refused up front
+(`src/challenges.js`; #116, #123).
 
 Result: the local test refused an attacker's attempt to sign a victim into
 the attacker's account. It used a short script to return the sign-in proof
@@ -185,6 +200,11 @@ day turns over. Resends count toward the request-rate check and answer 429 over 
 
 ## 6. Response timing and processor use (R3, R11)
 
+Status (December 11, 2026): Ed25519 and proof signing named below
+belong to the removed signed-proof design; the current service signs
+nothing and uses keyed HMAC hashes. The numbers remain older local
+samples that say nothing about the cloud.
+
 Result: in an older local run, responses for allowed and unlisted addresses
 looked the same in timing, and a full sign-in used little processor time
 after the first cold run. Neither number proves anything about the cloud.
@@ -268,6 +288,13 @@ Source-review finding, November 2, 2026, at the pinned commit.
 
 Source-review finding, November 2, 2026, at the pinned commit.
 
+Partly resolved (December 11, 2026): deploy is still manual dispatch,
+but only main may deploy and the test suite runs first (#78), and the
+run stops unless Cloudflare confirms the worker's existing secrets.
+Still true: each run writes the four mail settings, any code deployed
+to the worker can read its secrets, and the target comes from
+CLOUDFLARE_ACCOUNT_ID plus token reach.
+
 - Every rerun also writes RESEND_API_KEY, MAIL_FROM, ALLOWLIST, and
   APPS. Secrets are not readable through the API, but any code deployed
   to the worker can read them.
@@ -279,7 +306,14 @@ Source-review finding, November 2, 2026, at the pinned commit.
 
 ## 11. Failed service build is cached
 
-Source-review finding, November 2, 2026, at the pinned commit. A failed
+Source-review finding, November 2, 2026, at the pinned commit.
+
+Resolved (December 11, 2026): a failed service build is no longer
+cached; the entry resets the build promise so the next request builds
+again, and a failed build answers a closed 500 with the full security
+header set instead of throwing past it (`src/entry.js`; #63, #91).
+
+A failed
 service build is memoized for the Durable Object's life: the build
 promise is cached in the object's fetch and never reset, so every later
 request re-awaits the same rejection, and its errors skip the security
@@ -287,7 +321,13 @@ headers the worker applies.
 
 ## 12. Signing-key lookup after consumption
 
-Source-review finding, November 2, 2026, at the pinned commit. A
+Source-review finding, November 2, 2026, at the pinned commit.
+
+Superseded (December 11, 2026): the current design holds no signing
+key, so there is no post-consumption key lookup; verification uses
+keyed HMAC hashes (see finding 3).
+
+A
 missing signing key is discovered only after the code is consumed: the
 challenge is marked consumed inside the verification transaction, and
 the signing-key lookup happens after.

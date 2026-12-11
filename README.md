@@ -25,8 +25,8 @@ registered yet, so end-to-end sign-in is still unverified.
 - `docs/mail/` describes the mock mail adapter.
 - `docs/audit/` records the Phase 1 findings, twelve in all. The first six are:
   restoring saved data safely, getting the sign-in result to the app,
-  the short code and the epoch, deleting old records, tying a code to one
-  browser, and timing and processor time.
+  how long a revoked signing key stays trusted, deleting old records,
+  tying a code to one browser, and timing and processor time.
 - `src/` holds the service, the stub app and the mail senders (the mock sender and the Resend sender).
 - `tests/` holds the test suite, named by requirement.
 
