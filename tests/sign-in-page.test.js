@@ -4,7 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import vm from 'node:vm'
-import { PAGE_JS } from '../src/assets.js'
+import { PAGE_HTML, PAGE_JS } from '../src/assets.js'
 import { isRecord } from './helpers.js'
 
 class FakeElement {
@@ -13,6 +13,7 @@ class FakeElement {
     this.disabled = false
     this.textContent = ''
     this.value = ''
+    this.focused = false
     /** @type {Record<string, (event: { preventDefault(): void }) => unknown>} */
     this.handlers = {}
   }
@@ -26,6 +27,9 @@ class FakeElement {
   /** @param {string} type */
   fire(type) {
     return this.handlers[type]({ preventDefault() {} })
+  }
+  focus() {
+    this.focused = true
   }
 }
 
@@ -325,8 +329,26 @@ void test('Start over returns to the email step with a clean slate and is ignore
   assert.equal(page.elements['code-form'].hidden, true)
   assert.equal(page.elements['address-form'].hidden, false)
   assert.equal(page.elements.code.value, '')
+  assert.equal(
+    page.elements.address.focused,
+    true,
+    'focus returns to the address field'
+  )
   assert.equal(page.elements.message.textContent, '')
   await page.elements['address-form'].fire('submit')
   assert.equal(page.calls.length, 3, 'a new start request is possible')
   assert.equal(page.calls[2].body.resendOf, undefined)
+})
+
+void test('the forms allow autofill and moving stages moves focus', async () => {
+  assert.ok(PAGE_HTML.includes('autocomplete="email"'))
+  assert.ok(PAGE_HTML.includes('autocomplete="one-time-code"'))
+  assert.ok(!PAGE_HTML.includes('autocomplete="off"'))
+  const page = loadPage(() => Promise.resolve(ok({ challengeId: 'c1' })))
+  await reachCodeStage(page)
+  assert.equal(
+    page.elements.code.focused,
+    true,
+    'focus moves to the code field'
+  )
 })

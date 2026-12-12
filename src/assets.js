@@ -17,15 +17,15 @@ export const PAGE_HTML = `<!doctype html>
 <body>
 <main>
   <h1>Sign in with email</h1>
-  <form id="address-form" autocomplete="off">
+  <form id="address-form">
     <label for="address">Email address</label>
-    <input id="address" name="address" type="email" required>
+    <input id="address" name="address" type="email" autocomplete="email" required>
     <button type="submit">Send code</button>
   </form>
-  <form id="code-form" autocomplete="off" hidden>
+  <form id="code-form" hidden>
     <label for="code">Six-digit code</label>
-    <input id="code" name="code" inputmode="numeric" pattern="[0-9]{6}"
-           maxlength="6" required>
+    <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code"
+           pattern="[0-9]{6}" maxlength="6" required>
     <button type="submit">Continue</button>
     <button type="button" id="resend">Send a new code</button>
     <button type="button" id="restart">Start over</button>
@@ -98,6 +98,7 @@ export const PAGE_JS = `(() => {
       challengeId = data.challengeId || '';
       addressForm.hidden = true;
       codeForm.hidden = false;
+      document.getElementById('code').focus();
       message.textContent = 'If we can sign you in, a code is on its way.';
     } catch {
       message.textContent = 'Something went wrong. Please try again.';
@@ -146,6 +147,7 @@ export const PAGE_JS = `(() => {
     document.getElementById('code').value = '';
     codeForm.hidden = true;
     addressForm.hidden = false;
+    document.getElementById('address').focus();
     message.textContent = '';
   });
 
