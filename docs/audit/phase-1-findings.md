@@ -121,40 +121,37 @@ applies. The original text remains in git history.
 
 ## 4. Deleting expired records (R13, R6, E10)
 
-Result: the purge is a housekeeping call that deletes what is eligible
-when it runs. In production an hourly Durable Object alarm in `src/entry.js` runs it, and it is rescheduled even when a run fails. The local service does not run it on its own. Its one-hour figure is an eligibility threshold, not an adopted deadline.
+Result: the purge deletes eligible records when it runs. The local service
+only purges when called. The production configuration schedules hourly
+Cloudflare Cron runs at the top of the hour. The worker asks the Durable
+Object to purge; a legacy alarm can also purge once if it was already armed,
+but does not rearm. This describes the configuration and wiring, not evidence
+that any particular production run took place or succeeded.
 
 Terms: an idempotency record is a saved note that stops a double-click
 from becoming two requests. A Durable Object is Cloudflare's small
-stateful server with its own private storage. An alarm is a timer that
-wakes it.
+stateful server with its own private storage.
 
-When the purge runs, it deletes expired challenges and issuances once an
-hour has passed since they expired. When it runs, it also deletes idempotency
-records created 24 hours or more ago, and address-linked counter
-state whose stored expiry has been reached. The plain daily and monthly
-send totals are kept for two days and 32 days after they are created,
-not to the end of their periods (tested).
+| Record                                   | Eligible for deletion by the purge, with default settings                                                                                                     |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Challenges and single-use redeem records | One hour after expiry                                                                                                                                         |
+| Idempotency records                      | One hour after creation                                                                                                                                       |
+| Reservations                             | 24 hours after creation                                                                                                                                       |
+| Counters                                 | At their stored expiry. Plain daily and monthly send totals have expiry set two days and 32 days from creation, respectively, not at the end of their periods |
 
-Production proposal: give each Durable Object, a stored set of service
-records, one daily alarm that runs the cleanup. Each alarm uses a compute
-request and each `setAlarm` writes a row (E10). One alarm per stored set
-uses fewer operations than one for every sign-in attempt. A daily alarm
-would not delete every expired attempt within an hour. Measured
-against the adopted 24-hour deletion deadline, the worst cases are
-hypothetical and approximate: about 25 hours for a challenge (eligible
-at expiry plus one hour, about creation plus 90 minutes by default) and
-about 48 hours for an idempotency record (eligible at creation plus 24
-hours). Resolved December 7, 2026: the production entry now runs the purge from an
-hourly alarm, so the worst cases above are bounded by that schedule.
-Idempotency rows and reservations become eligible exactly at creation
-plus 24 hours; the adopted texts do not state the deadline clock's
-starting event, so that uncertainty stays open, and any threshold
-adjustment is an engineering recommendation under the per-fix route.
+The [24-hour cleanup deadline](../requirements.md#limits-and-values-r6-r8-r11-r13)
+is unchanged. An eligibility threshold is not a promise of deletion at that
+instant: even on an hourly schedule, deletion waits for a successful purge
+at or after eligibility. Delayed or failed runs can extend that wait. In
+particular, the reservation threshold plus the time to a successful purge
+can exceed 24 hours from creation. The adopted text does not state when the
+deadline clock starts; this finding does not resolve that question or claim
+compliance. The earlier daily-alarm proposal and its 48-hour idempotency
+estimate do not describe the current implementation.
+
 The purge itself reads with `get` and does not rewrite the records it keeps.
 Only the paths that read through getRef write the record back, such as the
-create path. Reservations hold the
-address hash and were omitted from the list above. Provider recovery terms live in [E10](../evidence-record.md#platform-notes-and-their-evidence-limits):
+create path. Reservations hold the address hash. Provider recovery terms live in [E10](../evidence-record.md#platform-notes-and-their-evidence-limits):
 under 30-day point-in-time recovery, deletion is not the end of retention.
 The epoch rule (finding 1) is the planned protection for restored data.
 
