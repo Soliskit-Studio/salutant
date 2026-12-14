@@ -2,8 +2,8 @@
 
 The adapter sends mail and resolves uncertain sends. It keeps the service
 interface unchanged when providers change. The selected path is Resend from
-mail.soliskit.com. Phase 1 uses only the mock:
-no provider account, domain setup, credential, or real send.
+mail.soliskit.com, and the service wires the Resend adapter. The Phase 1
+tests use the mock adapter; no real send is exercised in tests.
 
 ## Interface
 

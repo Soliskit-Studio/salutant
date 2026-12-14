@@ -20,7 +20,7 @@ This contract covers Milestone 1, First code. The service is live since November
 ## Sign-in flow
 
 1. Enter an email address in the app.
-2. Salutant sends a code to the inbox. Phase 1 uses stand-in mail only.
+2. Salutant sends a code to the inbox. The service sends through Resend; the Phase 1 tests use the stand-in adapter.
 3. Enter the code in the browser that requested it. It expires after 30 minutes and works once.
 4. The browser goes to the app's callback with the redeem code. The app redeems it with Salutant, learns who signed in, and completes sign-in. It owns the account and session.
 
@@ -38,7 +38,7 @@ This contract covers Milestone 1, First code. The service is live since November
 - **POST /v1/redeem** Server to server. The body holds the redeem code, the app's secret and the app origin. On success returns the minimal subject and the current epoch. Every failure returns one generic error. R4, R16.
 - **GET /v1/epoch** Returns the current epoch. Cacheable for five minutes at most. R12, R14.
 - **GET /** The code-entry page, with its script and style files, served by the Salutant service. The local page requires a registered app origin in the app query parameter. R9, R16.
-- **Everything else** Any other path returns a generic not-found response that still carries the required headers (R9). [Any method a path does not allow returns 405 Method Not Allowed with an Allow header and the same required headers.]
+- **Everything else** Any other path returns a generic not-found response that still carries the required headers (R9).
 
 | ID  | Requirement                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

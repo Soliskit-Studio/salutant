@@ -22,7 +22,7 @@ registered yet, so end-to-end sign-in is still unverified.
 - [Requirements](docs/requirements.md) defines behavior and acceptance checks.
 - `docs/evidence-record.md` holds the outside facts the requirements cite,
   with sources and check dates.
-- `docs/mail/` describes the mock mail adapter.
+- `docs/mail/` describes the mail adapter contract.
 - `docs/audit/` records the Phase 1 findings, twelve in all. The first six are:
   restoring saved data safely, getting the sign-in result to the app,
   how long a revoked signing key stays trusted, deleting old records,
