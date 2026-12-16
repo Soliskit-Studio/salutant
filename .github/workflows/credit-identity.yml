@@ -16,6 +16,10 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Inspect exact PR objects and publish head-bound result
+        id: audit
+        # Stops the audit two minutes before the job limit, so the step below
+        # still has time to close the check
+        timeout-minutes: 8
         env:
           CREDIT_CHECK_TOKEN: ${{ github.token }}
         shell: python
@@ -86,6 +90,9 @@ jobs:
               "unexpected check identity",
           )
           check_id = check["id"]
+          # The step below closes the check if this step is stopped before it can
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              output.write("check_id=" + str(check_id) + "\n")
 
 
           def finish(conclusion):
@@ -282,3 +289,85 @@ jobs:
               raise
           else:
               finish("success")
+
+      - name: Close a check the audit step left open
+        if: always() && steps.audit.outputs.check_id != ''
+        timeout-minutes: 1
+        env:
+          CREDIT_CHECK_TOKEN: ${{ github.token }}
+          CHECK_ID: ${{ steps.audit.outputs.check_id }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        shell: python
+        run: |
+          import json
+          import os
+          import re
+          import time
+          import urllib.request
+
+
+          def require(value, reason):
+              if not value:
+                  raise ValueError("CREDIT CI FAILED CLOSED: " + reason)
+
+
+          check_id = os.environ["CHECK_ID"]
+          head = os.environ["HEAD_SHA"]
+          require(re.fullmatch(r"[0-9]+", check_id), "invalid check id")
+          require(re.fullmatch(r"[0-9a-f]{40}", head), "invalid exact SHA")
+          url = (
+              "https://api.github.com/repos/"
+              + os.environ["GITHUB_REPOSITORY"]
+              + "/check-runs/"
+              + check_id
+          )
+
+
+          def api(method, payload=None):
+              request = urllib.request.Request(
+                  url,
+                  data=None if payload is None else json.dumps(payload).encode(),
+                  headers={
+                      "Authorization": "Bearer " + os.environ["CREDIT_CHECK_TOKEN"],
+                      "Accept": "application/vnd.github+json",
+                      "Content-Type": "application/json",
+                      "X-GitHub-Api-Version": "2026-03-10",
+                  },
+                  method=method,
+              )
+              with urllib.request.urlopen(request, timeout=10) as response:
+                  return json.load(response)
+
+
+          check = api("GET")
+          require(
+              check["name"] == "Credit exact head v1"
+              and check["head_sha"] == head
+              and check["app"]["id"] == 15368,
+              "unexpected check identity",
+          )
+          # A finished audit closed its own check; only one that was stopped
+          # part way is still open
+          if check["status"] != "completed":
+              response = api(
+                  "PATCH",
+                  {
+                      "status": "completed",
+                      "conclusion": "failure",
+                      "completed_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                      "output": {
+                          "title": "Exact-head credit audit",
+                          "summary": "head="
+                          + head
+                          + " The audit was stopped before it finished.",
+                      },
+                  },
+              )
+              require(
+                  response["head_sha"] == head
+                  and response["app"]["id"] == 15368
+                  and response["status"] == "completed"
+                  and response["conclusion"] == "failure",
+                  "check update mismatch",
+              )
+              print("CREDIT CI: closed a check the audit left open as failed", flush=True)
