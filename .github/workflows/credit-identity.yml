@@ -22,9 +22,11 @@ jobs:
         timeout-minutes: 8
         env:
           CREDIT_CHECK_TOKEN: ${{ github.token }}
+          # The required author and committer, as "Name <email>". The audit
+          # fails closed when this repository variable is not set.
+          CREDIT_IDENTITY: ${{ vars.CREDIT_IDENTITY }}
         shell: python
         run: |
-          import hashlib
           import json
           import os
           import pathlib
@@ -115,9 +117,19 @@ jobs:
                   and response["conclusion"] == conclusion,
                   "check update mismatch",
               )
+              # Tells the step below that this step closed the check, so a
+              # read that lags behind this update cannot reopen it as failed
+              with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+                  output.write("closed=true\n")
 
 
           try:
+              identity = re.fullmatch(
+                  r"([^<>\n]*[^<>\s]) <([^<>\s@]+@[^<>\s@]+)>",
+                  os.environ.get("CREDIT_IDENTITY", ""),
+              )
+              require(identity, "CREDIT_IDENTITY must be set to the required Name <email>")
+              required = (identity[1], identity[2], identity[1], identity[2])
               env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
               env.update(
                   GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL="/dev/null", GIT_TERMINAL_PROMPT="0"
@@ -244,13 +256,7 @@ jobs:
                   for line in history:
                       oid, an, ae, cn, ce = line.split("\x1f")
                       require(
-                          (an, ae, cn, ce)
-                          == (
-                              "David Solis",
-                              "doze.inept.0n@icloud.com",
-                              "David Solis",
-                              "doze.inept.0n@icloud.com",
-                          ),
+                          (an, ae, cn, ce) == required,
                           "Byline commit has the wrong identity: " + oid,
                       )
                   trusted = byline / ".credit-guard"
@@ -291,7 +297,7 @@ jobs:
               finish("success")
 
       - name: Close a check the audit step left open
-        if: always() && steps.audit.outputs.check_id != ''
+        if: always() && steps.audit.outputs.check_id != '' && steps.audit.outputs.closed != 'true'
         timeout-minutes: 1
         env:
           CREDIT_CHECK_TOKEN: ${{ github.token }}
@@ -346,8 +352,8 @@ jobs:
               and check["app"]["id"] == 15368,
               "unexpected check identity",
           )
-          # A finished audit closed its own check; only one that was stopped
-          # part way is still open
+          # This step runs only when the audit step did not record that it
+          # closed the check, so the check was stopped part way and is still open
           if check["status"] != "completed":
               response = api(
                   "PATCH",
