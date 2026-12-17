@@ -6,6 +6,7 @@ from pathlib import Path
 
 import check_pr_description
 import check_pr_title
+import run_check
 import run_title_check
 
 SCRIPTS = Path(__file__).resolve().parent
@@ -158,6 +159,85 @@ class TitleAdapter(unittest.TestCase):
         with self.assertRaises(ValueError):
             run_title_check.run(api, "acme/repo", 7, "a" * 40)
         self.assertEqual([p[1]["state"] for p in api.posts], ["error"])
+
+
+class DescApi:
+    """A GitHub API double for the description adapter: one PR, recorded writes."""
+
+    def __init__(
+        self, body="", head="a" * 40, state="open", base="main", changed_files=1
+    ):
+        self.pr = {
+            "number": 7,
+            "state": state,
+            "body": body,
+            "head": {"sha": head},
+            "base": {"ref": base, "repo": {"full_name": "acme/repo"}},
+            "changed_files": changed_files,
+        }
+        self.listed_files = changed_files
+        self.posts = []
+
+    def __call__(self, method, path, payload=None):
+        if method == "POST":
+            self.posts.append((path, payload))
+            return {}
+        if "/pulls?" in path:
+            return [self.pr]
+        if "/files?" in path:
+            return [{"filename": f"file-{i}.md"} for i in range(self.listed_files)]
+        return self.pr
+
+
+class DescriptionAdapter(unittest.TestCase):
+    def test_complete_description_posts_success_to_the_head(self):
+        api = DescApi(body=filled_body())
+        self.assertEqual(run_check.run(api, "acme/repo", 7, TEMPLATE, "e" * 40), [])
+        self.assertEqual([p[1]["state"] for p in api.posts], ["pending", "success"])
+        for path, _ in api.posts:
+            self.assertEqual(path, "/repos/acme/repo/statuses/" + "a" * 40)
+
+    def test_untouched_template_posts_failure(self):
+        api = DescApi(body=TEMPLATE)
+        errors = run_check.run(api, "acme/repo", 7, TEMPLATE, "e" * 40)
+        self.assertNotEqual(errors, [])
+        self.assertEqual([p[1]["state"] for p in api.posts], ["pending", "failure"])
+
+    def test_closed_pr_posts_error(self):
+        api = DescApi(body=filled_body(), state="closed")
+        with self.assertRaises(ValueError):
+            run_check.run(api, "acme/repo", 7, TEMPLATE, "e" * 40)
+        self.assertEqual([p[1]["state"] for p in api.posts], ["pending", "error"])
+
+    def test_other_base_branch_posts_error(self):
+        api = DescApi(body=filled_body(), base="dev")
+        with self.assertRaises(ValueError):
+            run_check.run(api, "acme/repo", 7, TEMPLATE, "e" * 40)
+        self.assertEqual([p[1]["state"] for p in api.posts], ["pending", "error"])
+
+    def test_incomplete_file_list_posts_error(self):
+        api = DescApi(body=filled_body(), changed_files=2)
+        api.listed_files = 1
+        with self.assertRaises(ValueError):
+            run_check.run(api, "acme/repo", 7, TEMPLATE, "e" * 40)
+        self.assertEqual([p[1]["state"] for p in api.posts], ["pending", "error"])
+
+    def test_recovery_posts_success_to_the_expected_commit(self):
+        api = DescApi(body=filled_body())
+        self.assertEqual(
+            run_check.run(api, "acme/repo", 7, TEMPLATE, "e" * 40, "a" * 40), []
+        )
+        self.assertEqual([p[1]["state"] for p in api.posts], ["pending", "success"])
+        for path, _ in api.posts:
+            self.assertEqual(path, "/repos/acme/repo/statuses/" + "a" * 40)
+
+    def test_recovery_head_mismatch_posts_error_to_the_expected_commit(self):
+        api = DescApi(body=filled_body(), head="b" * 40)
+        with self.assertRaises(ValueError):
+            run_check.run(api, "acme/repo", 7, TEMPLATE, "e" * 40, "a" * 40)
+        self.assertEqual([p[1]["state"] for p in api.posts], ["pending", "error"])
+        for path, _ in api.posts:
+            self.assertEqual(path, "/repos/acme/repo/statuses/" + "a" * 40)
 
 
 if __name__ == "__main__":
