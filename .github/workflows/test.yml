@@ -246,7 +246,7 @@ jobs:
               # and the check summary, and the ordinary checks still run.
               src/*|tests/*|scripts/*|.github/*) verdict=full ;;
               package.json|package-lock.json|tsconfig.json|tsconfig.all.json) verdict=full ;;
-              eslint.config.mjs|.prettierrc.json|.prettierignore|ruff.toml|lefthook.yml|wrangler.jsonc) verdict=full ;;
+              eslint.config.mjs|.prettierrc.json|.prettierignore|ruff.toml|wrangler.jsonc) verdict=full ;;
               docs/requirements.md|docs/mail/mock-mail-adapter-contract.md) verdict=full ;;  # contracts; protected whether or not a test reads them
               .gitignore) verdict=full ;;
               *) echo "$1" >> "$RUNNER_TEMP/unmatched.list" ;;
