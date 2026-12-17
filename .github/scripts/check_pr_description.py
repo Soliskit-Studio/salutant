@@ -48,6 +48,48 @@ LEGACY_PROMPTS = {
 }
 
 
+# A credit line, judged by its shape as Byline judges commit messages, never
+# by a product or a person's name. Inline code is left out first, so a
+# description can still name a rule it discusses, such as `Co-authored-by:`.
+INLINE_CODE = re.compile(r"`[^`\n]*`")
+CREDIT_LINE_SHAPES = (
+    # A co-author label in any spelling, anywhere on the line.
+    re.compile(r"(?<![a-z0-9])co[ -]?author(?:ed)?[ -]?by(?![a-z0-9])"),
+    # A hyphenated "-by" label followed by ":", anywhere on the line.
+    re.compile(r"(?<![a-z0-9-])[a-z]+(?:-[a-z]+)*-by\s*:"),
+)
+CREDIT_LINE_STARTS = (
+    # A spaced "... by" label at the start of the line, followed by ":".
+    re.compile(r"[a-z]+(?: [a-z]+){0,3} by\s*:"),
+    # A tool footer, such as "Generated with ..." or "Made by ...".
+    re.compile(
+        r"(?:generated|made|created|written|built|produced|assisted|authored)"
+        r"(?:\s+|\s*-\s*)(?:with|by|using)(?![a-z0-9])"
+    ),
+)
+EMAIL_ADDRESS = re.compile(r"[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+")
+NO_REPLY_MAILBOXES = frozenset({"noreply", "no-reply"})
+
+
+def credit_lines(body):
+    """Returns the lines that read as a credit line."""
+    found = []
+    for original_line in body.splitlines():
+        line = INLINE_CODE.sub(" ", original_line).casefold()
+        # Markdown and symbols before the words, such as "- ", "_" or an emoji
+        start = re.sub(r"^[^a-z0-9]*", "", line)
+        if (
+            any(shape.search(line) for shape in CREDIT_LINE_SHAPES)
+            or any(shape.match(start) for shape in CREDIT_LINE_STARTS)
+            or any(
+                NO_REPLY_MAILBOXES.intersection(re.split(r"[.@+]", address))
+                for address in EMAIL_ADDRESS.findall(line)
+            )
+        ):
+            found.append(original_line.strip())
+    return found
+
+
 def test_path_matcher(policy):
     if not isinstance(policy, dict) or set(policy) != {"test_prefixes", "test_files"}:
         raise ValueError("Invalid description policy fields.")
@@ -104,6 +146,9 @@ def check(body, changed_paths, template, policy=None):
         errors.append("HTML elements are not supported in the required description.")
     if re.search(r"^#{3,}\s", body, re.MULTILINE):
         errors.append("Nested headings are not supported in the required description.")
+    credits = credit_lines(body)
+    if credits:
+        errors.append("Remove the credit line: " + credits[0][:80])
 
     def section(text, title):
         found = re.findall(
