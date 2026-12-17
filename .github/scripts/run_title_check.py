@@ -104,10 +104,13 @@ def main():
         with urllib.request.urlopen(request, timeout=30) as response:
             return json.load(response)
 
-    with open("credit-owner.json") as f:
-        owner = json.load(f)
+    with open("repository-owners.json") as f:
+        repository_owners = json.load(f)
     account, _, repo_name = repo.partition("/")
-    if account not in owner["owners"] or repo_name != owner["repository"]:
+    if (
+        account not in repository_owners["owners"]
+        or repo_name != repository_owners["repository"]
+    ):
         raise ValueError("Repository identity outside approved scope.")
     errors = run(api, repo, number, event["pull_request"]["head"]["sha"])
     for error in errors:

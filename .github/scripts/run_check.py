@@ -148,10 +148,13 @@ def main():
 
     with open("pull_request_template.md") as f:
         template = f.read()
-    with open("credit-owner.json") as f:
-        owner = json.load(f)
+    with open("repository-owners.json") as f:
+        repository_owners = json.load(f)
     account, _, repo_name = repo.partition("/")
-    if account not in owner["owners"] or repo_name != owner["repository"]:
+    if (
+        account not in repository_owners["owners"]
+        or repo_name != repository_owners["repository"]
+    ):
         raise ValueError("Repository identity outside approved scope.")
     expected = os.environ.get("RECOVERY_EXPECTED_SHA") or None
     if expected is not None and (

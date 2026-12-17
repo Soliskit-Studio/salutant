@@ -1,0 +1,362 @@
+name: Byline
+
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  checks: write
+
+jobs:
+  verify-bylines:
+    name: Verify bylines
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Verify every commit and report the result
+        id: verify
+        # Stops verification two minutes before the job limit, so the step
+        # below still has time to close the check
+        timeout-minutes: 8
+        env:
+          CHECK_RUN_TOKEN: ${{ github.token }}
+          # The required author and committer, as "Name <email>". Verification
+          # stops when this repository variable is not set.
+          BYLINE_IDENTITY: ${{ vars.BYLINE_IDENTITY }}
+        shell: python
+        run: |
+          import json
+          import os
+          import pathlib
+          import re
+          import subprocess
+          import sys
+          import tempfile
+          import time
+          import urllib.request
+
+
+          def require(condition, reason):
+              if not condition:
+                  raise ValueError("Byline stopped: " + reason)
+
+
+          require(os.environ["GITHUB_EVENT_NAME"] == "pull_request_target", "wrong event")
+          event = json.loads(pathlib.Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
+          pull_request = event["pull_request"]
+          repository = os.environ["GITHUB_REPOSITORY"]
+          require(
+              re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository),
+              "unexpected repository",
+          )
+          owner, _, repository_name = repository.partition("/")
+          require(
+              pull_request["base"]["repo"]["full_name"] == repository
+              and pull_request["base"]["ref"] == "main",
+              "wrong base",
+          )
+          require(
+              pull_request["head"]["repo"]["full_name"] == repository,
+              "same-repository qualification only",
+          )
+          number = event["number"]
+          require(type(number) is int and number > 0, "invalid PR number")
+          base = pull_request["base"]["sha"]
+          head = pull_request["head"]["sha"]
+          require(
+              all(re.fullmatch(r"[0-9a-f]{40}", commit) for commit in (base, head)),
+              "invalid exact SHA",
+          )
+          CHECK_NAME = "Byline"
+          CHECK_RUNS_URL = "https://api.github.com/repos/" + repository + "/check-runs"
+
+
+          def request_check_runs(method, path, payload):
+              request = urllib.request.Request(
+                  CHECK_RUNS_URL + path,
+                  data=json.dumps(payload).encode(),
+                  headers={
+                      "Authorization": "Bearer " + os.environ["CHECK_RUN_TOKEN"],
+                      "Accept": "application/vnd.github+json",
+                      "Content-Type": "application/json",
+                      "X-GitHub-Api-Version": "2026-03-10",
+                  },
+                  method=method,
+              )
+              with urllib.request.urlopen(request, timeout=20) as response:
+                  return json.load(response)
+
+
+          check_run = request_check_runs(
+              "POST", "", {"name": CHECK_NAME, "head_sha": head, "status": "in_progress"}
+          )
+          require(
+              type(check_run["id"]) is int
+              and check_run["head_sha"] == head
+              and check_run["app"]["id"] == 15368,
+              "unexpected check identity",
+          )
+          check_run_id = check_run["id"]
+          # The step below closes the check if this step is stopped before it can
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              output.write("check_run_id=" + str(check_run_id) + "\n")
+
+
+          def complete_check(conclusion):
+              response = request_check_runs(
+                  "PATCH",
+                  "/" + str(check_run_id),
+                  {
+                      "status": "completed",
+                      "conclusion": conclusion,
+                      "completed_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                      "output": {
+                          "title": "Byline",
+                          "summary": "head=" + head + " base=" + base,
+                      },
+                  },
+              )
+              require(
+                  response["head_sha"] == head
+                  and response["app"]["id"] == 15368
+                  and response["conclusion"] == conclusion,
+                  "check update mismatch",
+              )
+              # Tells the step below that this step completed the check, so a
+              # read that lags behind this update cannot reopen it as failed
+              with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+                  output.write("check_is_complete=true\n")
+
+
+          try:
+              identity = re.fullmatch(
+                  r"([^<>\n]*[^<>\s]) <([^<>\s@]+@[^<>\s@]+)>",
+                  os.environ.get("BYLINE_IDENTITY", ""),
+              )
+              require(identity, "BYLINE_IDENTITY must be set to the required Name <email>")
+              expected_identity = (identity[1], identity[2], identity[1], identity[2])
+              environment = {
+                  name: value for name, value in os.environ.items() if not name.startswith("GIT_")
+              }
+              environment.update(
+                  GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL="/dev/null", GIT_TERMINAL_PROMPT="0"
+              )
+              environment.pop("GITHUB_TOKEN", None)
+              environment.pop("GH_TOKEN", None)
+              environment.pop("CHECK_RUN_TOKEN", None)
+              with tempfile.TemporaryDirectory() as inspection_directory:
+
+                  def run_git(*arguments, timeout=10):
+                      return subprocess.check_output(
+                          ["/usr/bin/git", "-C", inspection_directory, *arguments],
+                          env=environment,
+                          timeout=timeout,
+                      )
+
+                  run_git("init", "--quiet")
+                  run_git(
+                      "remote", "add", "origin", "https://github.com/" + repository + ".git"
+                  )
+                  run_git(
+                      "fetch",
+                      "--no-tags",
+                      "origin",
+                      base,
+                      "refs/pull/" + str(number) + "/head:refs/inspection/head",
+                      timeout=120,
+                  )
+                  fetched_head = run_git("rev-parse", "refs/inspection/head").decode().strip()
+                  require(
+                      fetched_head == head,
+                      "PR head moved; rerun on current event, do not inspect wrong head",
+                  )
+                  repository_owners = json.loads(
+                      run_git("show", base + ":.github/repository-owners.json")
+                  )
+                  require(
+                      owner in repository_owners["owners"]
+                      and repository_name == repository_owners["repository"],
+                      "wrong repository",
+                  )
+                  base_workflow = run_git("rev-parse", base + ":.github/workflows/byline.yml")
+                  head_workflow = run_git("rev-parse", head + ":.github/workflows/byline.yml")
+                  require(
+                      base_workflow == head_workflow,
+                      "identity check changes require separate trusted bootstrap review",
+                  )
+                  byline_clone = pathlib.Path(inspection_directory + "-byline")
+                  subprocess.run(
+                      [
+                          "/usr/bin/git",
+                          "clone",
+                          "--quiet",
+                          "--no-tags",
+                          "https://github.com/" + owner + "/byline.git",
+                          str(byline_clone),
+                      ],
+                      check=True,
+                      env=environment,
+                      timeout=120,
+                  )
+
+                  def run_byline_git(*arguments, timeout=10):
+                      return subprocess.check_output(
+                          ["/usr/bin/git", "-C", str(byline_clone), *arguments],
+                          env=environment,
+                          timeout=timeout,
+                      )
+
+                  byline_tip = run_byline_git("rev-parse", "HEAD").decode().strip()
+                  require(re.fullmatch(r"[0-9a-f]{40}", byline_tip), "invalid Byline tip")
+                  require(
+                      run_byline_git("rev-parse", "--is-shallow-repository").strip() == b"false",
+                      "Byline history must be complete",
+                  )
+                  byline_history = (
+                      run_byline_git(
+                          "log",
+                          "--format=%H%x1f%an%x1f%ae%x1f%cn%x1f%ce",
+                          byline_tip,
+                          timeout=60,
+                      )
+                      .decode()
+                      .splitlines()
+                  )
+                  require(byline_history, "Byline has no history")
+                  for line in byline_history:
+                      (
+                          commit,
+                          author_name,
+                          author_email,
+                          committer_name,
+                          committer_email,
+                      ) = line.split("\x1f")
+                      require(
+                          (author_name, author_email, committer_name, committer_email)
+                          == expected_identity,
+                          "Byline commit has the wrong identity: " + commit,
+                      )
+                  trusted_rules = byline_clone / ".byline"
+                  require(
+                      (trusted_rules / "commit_history.py").is_file(),
+                      "Byline has no commit_history.py",
+                  )
+                  print(
+                      "Byline: rules from Byline tip="
+                      + byline_tip
+                      + " commits verified="
+                      + str(len(byline_history))
+                      + " base="
+                      + base
+                      + " proposed head="
+                      + head
+                      + " repository="
+                      + repository,
+                      flush=True,
+                  )
+                  for tip_repository, tip in (
+                      (str(byline_clone), byline_tip),
+                      (inspection_directory, head),
+                  ):
+                      subprocess.run(
+                          [
+                              sys.executable,
+                              str(trusted_rules / "commit_history.py"),
+                              "--repository",
+                              tip_repository,
+                              "--tip",
+                              tip,
+                          ],
+                          check=True,
+                          env=environment,
+                          timeout=420,
+                      )
+          except Exception:
+              complete_check("failure")
+              raise
+          else:
+              complete_check("success")
+
+      - name: Close the check if verification stopped early
+        if: always() && steps.verify.outputs.check_run_id != '' && steps.verify.outputs.check_is_complete != 'true'
+        timeout-minutes: 1
+        env:
+          CHECK_RUN_TOKEN: ${{ github.token }}
+          CHECK_RUN_ID: ${{ steps.verify.outputs.check_run_id }}
+          HEAD_COMMIT: ${{ github.event.pull_request.head.sha }}
+        shell: python
+        run: |
+          import json
+          import os
+          import re
+          import time
+          import urllib.request
+
+
+          def require(condition, reason):
+              if not condition:
+                  raise ValueError("Byline stopped: " + reason)
+
+
+          check_run_id = os.environ["CHECK_RUN_ID"]
+          head = os.environ["HEAD_COMMIT"]
+          require(re.fullmatch(r"[0-9]+", check_run_id), "invalid check id")
+          require(re.fullmatch(r"[0-9a-f]{40}", head), "invalid exact SHA")
+          check_run_url = (
+              "https://api.github.com/repos/"
+              + os.environ["GITHUB_REPOSITORY"]
+              + "/check-runs/"
+              + check_run_id
+          )
+
+
+          def request_check_run(method, payload=None):
+              request = urllib.request.Request(
+                  check_run_url,
+                  data=None if payload is None else json.dumps(payload).encode(),
+                  headers={
+                      "Authorization": "Bearer " + os.environ["CHECK_RUN_TOKEN"],
+                      "Accept": "application/vnd.github+json",
+                      "Content-Type": "application/json",
+                      "X-GitHub-Api-Version": "2026-03-10",
+                  },
+                  method=method,
+              )
+              with urllib.request.urlopen(request, timeout=10) as response:
+                  return json.load(response)
+
+
+          check_run = request_check_run("GET")
+          require(
+              check_run["name"] == "Byline"
+              and check_run["head_sha"] == head
+              and check_run["app"]["id"] == 15368,
+              "unexpected check identity",
+          )
+          # This step runs only when the verify step did not record that it
+          # completed the check, so the check was stopped part way and is still open
+          if check_run["status"] != "completed":
+              response = request_check_run(
+                  "PATCH",
+                  {
+                      "status": "completed",
+                      "conclusion": "failure",
+                      "completed_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                      "output": {
+                          "title": "Byline",
+                          "summary": "head="
+                          + head
+                          + " Verification was stopped before it finished.",
+                      },
+                  },
+              )
+              require(
+                  response["head_sha"] == head
+                  and response["app"]["id"] == 15368
+                  and response["status"] == "completed"
+                  and response["conclusion"] == "failure",
+                  "check update mismatch",
+              )
+              print("Byline: closed a check that verification left open, as failed", flush=True)

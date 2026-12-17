@@ -54,7 +54,7 @@ jobs:
               files = {
                   '.github/scripts/check_pr_title.py': 'check_pr_title.py',
                   '.github/scripts/run_title_check.py': 'run_title_check.py',
-                  '.github/credit-owner.json': 'credit-owner.json',
+                  '.github/repository-owners.json': 'repository-owners.json',
               }
               for source, destination in files.items():
                   request = urllib.request.Request(

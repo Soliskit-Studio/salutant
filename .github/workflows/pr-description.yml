@@ -55,7 +55,7 @@ jobs:
                   '.github/scripts/check_pr_description.py': 'check_pr_description.py',
                   '.github/scripts/run_check.py': 'run_check.py',
                   '.github/pull_request_template.md': 'pull_request_template.md',
-                  '.github/credit-owner.json': 'credit-owner.json',
+                  '.github/repository-owners.json': 'repository-owners.json',
               }
               for source, destination in files.items():
                   request = urllib.request.Request(
