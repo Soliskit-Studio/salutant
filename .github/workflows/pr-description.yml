@@ -21,7 +21,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import json, os, pathlib, urllib.request
+          import json, os, pathlib, runpy, sys, urllib.request
           repo = os.environ['GITHUB_REPOSITORY']
           with open(os.environ['GITHUB_EVENT_PATH']) as event_file:
               event = json.load(event_file)
@@ -56,6 +56,8 @@ jobs:
                   '.github/scripts/run_check.py': 'run_check.py',
                   '.github/pull_request_template.md': 'pull_request_template.md',
                   '.github/repository-owners.json': 'repository-owners.json',
+                  '.github/description-policy.json': 'description-policy.json',
+                  '.github/scripts/verify_description_release.py': 'verify_description_release.py',
               }
               for source, destination in files.items():
                   request = urllib.request.Request(
@@ -64,8 +66,11 @@ jobs:
                                'Accept': 'application/vnd.github.raw+json'})
                   with urllib.request.urlopen(request, timeout=30) as response:
                       pathlib.Path(destination).write_bytes(response.read())
+              import verify_description_release
+              verify_description_release.main(repo)
+              result = runpy.run_path('run_check.py')['main']()
           except Exception:
               post_status('error', 'Description could not be verified.')
               raise
+          sys.exit(result)
           PY
-          python3 run_check.py

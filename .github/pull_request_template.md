@@ -1,23 +1,22 @@
 # Pull Request
 
-A checklist for change class, behavior, and safeguards.
-
 ## What this changes
 
-<!-- Complete this description: replace the four question prompts with answers after their bold labels. Select all applicable classes; do not combine No Class Needed with another class. The structural checker does not accept code fences, indented code, HTML elements or nested headings in this description. -->
-
+<!-- Describe the change. Select all applicable classes. No Class Needed and Test Change each stand alone. In Review questions, replace the prompts with answers. Do not use code fences, indented code, HTML elements, or nested headings in the description. -->
 
 ## Class
 
-* [ ] **Refactor:** service code changes, behavior does not. Requirement entries are unchanged and the tests pass; tests change only to follow renamed or moved code.
-* [ ] **Bug Fix:** service code is brought back in line with an existing requirement. Which requirement, and which test failed before the fix?
-* [ ] **Intentional Change:** behavior is added, changed or removed. Which requirement entries changed in the same commit, and which tests now check them?
-* [ ] **Clarification:** requirement entries now describe behavior the service already has. Which entries, and which tests check them?
-* [ ] **No Class Needed:** no service code (`src/`) and no requirement entries change. The review questions still apply.
+* [ ] **Refactor:** Project code changes without changing behavior. Requirement or contract entries stay the same, the tests pass, and tests change only to follow renamed or moved code.
+* [ ] **Bug Fix:** Project code is brought back in line with an existing requirement or contract. Name it and the test that failed before the fix.
+* [ ] **Intentional Change:** Behavior is added, changed, or removed. Name the requirement or contract entries changed in the same commit, where maintained, and the tests that now check the behavior.
+* [ ] **Clarification:** Docs, comments, or requirement or contract entries describe behavior the project already has. Name the entries and tests that check it.
+* [ ] **Test Change:** Only test paths change. Name the existing requirement or contract and the related tests in the Review questions.
+* [ ] **No Class Needed:** No project code or requirement or contract entries change. Changes under public/ and tests/ always need a class. The review questions still apply.
 
 ## Review questions
 
-* **Behavior:** does this change the sign-in flow, code or proof handling, or the app's session boundary? If so, which requirement entries changed in the same commit?
-* **Protection:** does this loosen, remove or move a runtime check, or a test that proves one works? If so, which requirement change allows it and what replaces it, or which test proves the same input still gets the same outcome at the same boundary? Types don't count.
-* **Gates:** does this lower or remove the existing test, review, privacy or zero-cost gates? That is not allowed.
-* **Description:** is any new behavior described by a requirement entry and a test? Behavior that isn't has no guarantee.
+* **Behavior:** Does this change what the project does or what people see, do, save, share, or control? If so, which tests and, where maintained, requirement or contract entries changed in the same commit?
+* **Protection:** Does this loosen, remove, or move a runtime check or a test that proves it works? If so, what requirement or contract change allows it where one is maintained, and what replaces it or proves the same input gets the same outcome at the same boundary? Types don't count.
+* **Gates:** Does this lower or remove any existing build, behavior-test, review, privacy, or zero-cost check, including any named in repository requirements or contracts? That is not allowed.
+* **Description:** Is any new behavior covered by a test and, where maintained, by a requirement or contract entry? Behavior that isn't covered has no guarantee.
+<!-- For Test Change, add two separate bullets below: `* **Requirement or contract:**` with the existing rule, and `* **Related tests:**` with the names or paths of the affected tests. -->

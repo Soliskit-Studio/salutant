@@ -1,4 +1,4 @@
-"""Proposed trusted-base adapter. Loads no PR-head files or executable input."""
+"""Trusted-base adapter. Loads no PR-head files or executable input."""
 
 import json
 import os
@@ -8,7 +8,7 @@ import urllib.request
 from check_pr_description import check
 
 
-def run(api, repo, number, template, event_sha, expected_sha=None):
+def run(api, repo, number, template, event_sha, expected_sha=None, policy=None):
     prefix = "/repos/" + repo
 
     def unique_open_pr(head):
@@ -37,7 +37,8 @@ def run(api, repo, number, template, event_sha, expected_sha=None):
             raise ValueError("Only this repository main branch is in scope.")
         head = pr["head"]["sha"]
         unique_open_pr(head)
-        paths = []
+        paths = set()
+        current_names = set()
         page = 1
         while True:
             files = api(
@@ -48,14 +49,30 @@ def run(api, repo, number, template, event_sha, expected_sha=None):
                 + "/files?per_page=100&page="
                 + str(page),
             )
-            paths.extend(f["filename"] for f in files)
+            if not isinstance(files, list) or len(files) > 100:
+                raise ValueError("Invalid changed-file page.")
+            for entry in files:
+                name = entry["filename"]
+                if not isinstance(name, str) or not name or name in current_names:
+                    raise ValueError("Incomplete or drifting changed-file list.")
+                current_names.add(name)
+                paths.add(name)
+                if entry.get("status") == "renamed" or "previous_filename" in entry:
+                    previous = entry.get("previous_filename")
+                    if (
+                        not isinstance(previous, str)
+                        or not previous
+                        or previous == name
+                    ):
+                        raise ValueError("Missing or invalid original path for rename.")
+                    paths.add(previous)
             if len(files) < 100:
                 break
             page += 1
             if page > 30:
                 raise ValueError("Changed-file list exceeds supported 3000-file limit.")
         # The API limits this list to 3000 files; do not silently certify a partial list.
-        if len(paths) != pr["changed_files"]:
+        if len(current_names) != pr["changed_files"]:
             raise ValueError("Incomplete or drifting changed-file list.")
         again = api("GET", prefix + "/pulls/" + str(number))
 
@@ -65,21 +82,19 @@ def run(api, repo, number, template, event_sha, expected_sha=None):
                 p.get("body") or "",
                 p["changed_files"],
                 p["state"],
+                p["base"]["ref"],
+                p["base"]["repo"]["full_name"],
             )
 
         if fields(pr) != fields(again):
             raise ValueError("PR changed during read.")
         return head, pr.get("body") or "", tuple(sorted(paths))
 
-    # The publication target is frozen before anything is posted: the
-    # operator's expected commit in recovery, otherwise the first
-    # resolved head. No status is ever posted to a newer head.
-    frozen = expected_sha
-    target = prefix + "/statuses/" + (frozen or event_sha)
+    # Freeze the event commit, or the explicit recovery commit. A later head
+    # must be evaluated by its own event and never inherits this decision.
+    frozen = expected_sha or event_sha
+    target = prefix + "/statuses/" + frozen
     try:
-        if frozen is None:
-            frozen = api("GET", prefix + "/pulls/" + str(number))["head"]["sha"]
-            target = prefix + "/statuses/" + frozen
         api(
             "POST",
             target,
@@ -94,7 +109,7 @@ def run(api, repo, number, template, event_sha, expected_sha=None):
             if expected_sha is not None:
                 raise ValueError("PR head differs from the expected commit.")
             raise ValueError("PR changed during read.")
-        errors = check(body, paths, template)
+        errors = check(body, paths, template, policy)
         if snapshot() != (frozen, body, paths):
             raise ValueError("PR changed before status publication.")
         api(
@@ -156,13 +171,22 @@ def main():
         or repo_name != repository_owners["repository"]
     ):
         raise ValueError("Repository identity outside approved scope.")
+    with open("description-policy.json") as f:
+        policy = json.load(f)
+    del policy["source_commit"]
     expected = os.environ.get("RECOVERY_EXPECTED_SHA") or None
     if expected is not None and (
         len(expected) != 40 or any(c not in "0123456789abcdef" for c in expected)
     ):
         raise ValueError("Invalid expected SHA")
     errors = run(
-        api, repo, number, template, event["pull_request"]["head"]["sha"], expected
+        api,
+        repo,
+        number,
+        template,
+        event["pull_request"]["head"]["sha"],
+        expected,
+        policy,
     )
     for error in errors:
         print(error)

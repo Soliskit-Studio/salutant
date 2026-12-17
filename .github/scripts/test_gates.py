@@ -192,34 +192,42 @@ class DescApi:
 class DescriptionAdapter(unittest.TestCase):
     def test_complete_description_posts_success_to_the_head(self):
         api = DescApi(body=filled_body())
-        self.assertEqual(run_check.run(api, "acme/repo", 7, TEMPLATE, "e" * 40), [])
+        self.assertEqual(run_check.run(api, "acme/repo", 7, TEMPLATE, "a" * 40), [])
         self.assertEqual([p[1]["state"] for p in api.posts], ["pending", "success"])
         for path, _ in api.posts:
             self.assertEqual(path, "/repos/acme/repo/statuses/" + "a" * 40)
 
+    def test_stale_event_never_certifies_new_head(self):
+        api = DescApi(body=filled_body())
+        with self.assertRaisesRegex(ValueError, "PR changed during read"):
+            run_check.run(api, "acme/repo", 7, TEMPLATE, "e" * 40)
+        self.assertEqual([p[1]["state"] for p in api.posts], ["pending", "error"])
+        for path, _ in api.posts:
+            self.assertEqual(path, "/repos/acme/repo/statuses/" + "e" * 40)
+
     def test_untouched_template_posts_failure(self):
         api = DescApi(body=TEMPLATE)
-        errors = run_check.run(api, "acme/repo", 7, TEMPLATE, "e" * 40)
+        errors = run_check.run(api, "acme/repo", 7, TEMPLATE, "a" * 40)
         self.assertNotEqual(errors, [])
         self.assertEqual([p[1]["state"] for p in api.posts], ["pending", "failure"])
 
     def test_closed_pr_posts_error(self):
         api = DescApi(body=filled_body(), state="closed")
         with self.assertRaises(ValueError):
-            run_check.run(api, "acme/repo", 7, TEMPLATE, "e" * 40)
+            run_check.run(api, "acme/repo", 7, TEMPLATE, "a" * 40)
         self.assertEqual([p[1]["state"] for p in api.posts], ["pending", "error"])
 
     def test_other_base_branch_posts_error(self):
         api = DescApi(body=filled_body(), base="dev")
         with self.assertRaises(ValueError):
-            run_check.run(api, "acme/repo", 7, TEMPLATE, "e" * 40)
+            run_check.run(api, "acme/repo", 7, TEMPLATE, "a" * 40)
         self.assertEqual([p[1]["state"] for p in api.posts], ["pending", "error"])
 
     def test_incomplete_file_list_posts_error(self):
         api = DescApi(body=filled_body(), changed_files=2)
         api.listed_files = 1
         with self.assertRaises(ValueError):
-            run_check.run(api, "acme/repo", 7, TEMPLATE, "e" * 40)
+            run_check.run(api, "acme/repo", 7, TEMPLATE, "a" * 40)
         self.assertEqual([p[1]["state"] for p in api.posts], ["pending", "error"])
 
     def test_recovery_posts_success_to_the_expected_commit(self):
