@@ -60,6 +60,14 @@ jobs:
       - if: steps.pre.outputs.has_lock == 'true'
         run: npm audit --json > audit.json || true
 
+      - name: Set a unique dependency branch prefix for this run attempt
+        if: steps.pre.outputs.has_lock == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'DEPENDENCY_BRANCH_PREFIX=maintenance/deps-%s-r%s-a%s\n' \
+            "$(date -u +%Y%m%d)" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_ENV"
+
       - name: Track A - whole-tree compatible updates (bare npm update)
         if: steps.pre.outputs.has_lock == 'true'
         id: tracka
@@ -72,11 +80,13 @@ jobs:
             auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
             echo "::add-mask::$auth"
             git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push origin "$1"
+            # Record provenance only after the non-force push succeeds.
+            printf 'DEPENDENCY_CANDIDATE refs/heads/%s %s\n' "$1" "$(git rev-parse --verify HEAD)"
           }
           git config user.name "David Solis"
           git config user.email "doze.inept.0n@icloud.com"
           cp package-lock.json /tmp/lock-after.json   # placeholder; replaced if update changes anything
-          BRANCH="maintenance/deps-$(date +%Y%m%d)-tree"
+          BRANCH="${DEPENDENCY_BRANCH_PREFIX}-tree"
           git checkout -b "$BRANCH"
           npm update --save=false --ignore-scripts --no-audit --no-fund
           if git diff --quiet package.json package-lock.json; then
@@ -151,11 +161,13 @@ jobs:
             auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
             echo "::add-mask::$auth"
             git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push origin "$1"
+            # Record provenance only after the non-force push succeeds.
+            printf 'DEPENDENCY_CANDIDATE refs/heads/%s %s\n' "$1" "$(git rev-parse --verify HEAD)"
           }
           [ -s direct-same-major.txt ] || exit 0
           git config user.name "David Solis"
           git config user.email "doze.inept.0n@icloud.com"
-          BRANCH="maintenance/deps-$(date +%Y%m%d)-direct"
+          BRANCH="${DEPENDENCY_BRANCH_PREFIX}-direct"
           git checkout -b "$BRANCH" origin/main
           # Each package's existing declaration style is preserved: a bare
           # `npm install pkg@x.y.z` rewrites exact pins and tilde ranges as
@@ -223,6 +235,8 @@ jobs:
             auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
             echo "::add-mask::$auth"
             git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push origin "$1"
+            # Record provenance only after the non-force push succeeds.
+            printf 'DEPENDENCY_CANDIDATE refs/heads/%s %s\n' "$1" "$(git rev-parse --verify HEAD)"
           }
           [ -s direct-major.txt ] || exit 0
           git config user.name "David Solis"
@@ -230,7 +244,7 @@ jobs:
           while read -r spec || [ -n "$spec" ]; do
             [ -n "$spec" ] || continue
             pkg="${spec%@*}"; want="${spec##*@}"
-            BRANCH="maintenance/deps-$(date +%Y%m%d)-major-${pkg//[@\/]/-}"
+            BRANCH="${DEPENDENCY_BRANCH_PREFIX}-major-${pkg//[@\/]/-}"
             git checkout -b "$BRANCH" origin/main
             # Declaration style preserved exactly as in track B.
             old=$(node -p "const p=require('./package.json'); (p.dependencies||{})['$pkg'] || (p.devDependencies||{})['$pkg'] || ''")
