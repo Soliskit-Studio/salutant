@@ -11,7 +11,7 @@
 * [ ] **Intentional Change:** Behavior is added, changed, or removed. Name the requirement or contract entries changed in the same commit, where maintained, and the tests that now check the behavior.
 * [ ] **Clarification:** Docs, comments, or requirement or contract entries describe behavior the project already has. Name the entries and tests that check it.
 * [ ] **Test Change:** Only test paths change. Name the existing requirement or contract and the related tests in the Review questions.
-* [ ] **No Class Needed:** No project code or requirement or contract entries change. Changes under public/ and tests/ always need a class. The review questions still apply.
+* [ ] **No Class Needed:** No project code, tests, or requirement or contract entries change. Changes to workflows, the checker scripts, this template, the description policy, the repository owners, the code paths the policy lists, and tests always need a class. The review questions still apply.
 
 ## Review questions
 

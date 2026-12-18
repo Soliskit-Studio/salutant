@@ -12,8 +12,19 @@ CLASSES = (
     "No Class Needed",
 )
 
-
-NEEDS_CLASS_PREFIXES = ("public/", "tests/")
+# The gate's own files always count as code, listed or not: workflows, the
+# checker scripts, the template, and the files that set the policy and owners
+GATE_PREFIXES = (".github/workflows/", ".github/scripts/")
+GATE_FILES = frozenset(
+    {
+        ".github/description-policy.json",
+        ".github/pull_request_template.md",
+        ".github/repository-owners.json",
+    }
+)
+POLICY_FIELDS = frozenset(
+    {"test_prefixes", "test_files", "code_prefixes", "code_files"}
+)
 TEST_CHANGE_FIELDS = ("Requirement or contract", "Related tests")
 NO_EVIDENCE = frozenset({"n/a", "na", "none", "not applicable", "no", "tbd", "todo"})
 
@@ -90,11 +101,17 @@ def credit_lines(body):
     return found
 
 
-def test_path_matcher(policy):
-    if not isinstance(policy, dict) or set(policy) != {"test_prefixes", "test_files"}:
+def path_matchers(policy):
+    """Returns (is_test, is_code) for the repository's description policy.
+
+    Each repository lists its own code folders and files. A path under tests/
+    or a listed test path is a test. Changes to code or tests need a class.
+    """
+    if not isinstance(policy, dict) or set(policy) != POLICY_FIELDS:
         raise ValueError("Invalid description policy fields.")
-    for key, is_prefix in (("test_prefixes", True), ("test_files", False)):
+    for key in sorted(POLICY_FIELDS):
         values = policy[key]
+        is_prefix = key.endswith("_prefixes")
         if (
             not isinstance(values, list)
             or any(
@@ -105,26 +122,47 @@ def test_path_matcher(policy):
                     part in {"", ".", ".."}
                     for part in path.removesuffix("/").split("/")
                 )
-                or path.startswith(("public/", ".github/workflows/"))
                 for path in values
             )
             or len(set(values)) != len(values)
         ):
-            raise ValueError("Invalid description test paths.")
-    prefixes = ("tests/", *policy["test_prefixes"])
-    files = frozenset(policy["test_files"])
-    return lambda path: path.startswith(prefixes) or path in files
+            raise ValueError("Invalid description paths: " + key + ".")
+    code_prefixes = tuple(policy["code_prefixes"])
+    code_files = frozenset(policy["code_files"])
+
+    def is_code(path):
+        return (
+            path.startswith(GATE_PREFIXES)
+            or path in GATE_FILES
+            or path.startswith(code_prefixes)
+            or path in code_files
+        )
+
+    # A test path may not overlap a gate path or any code path, in either
+    # direction, or Test Change could change them
+    test_paths = ("tests/", *policy["test_prefixes"], *policy["test_files"])
+    guarded = (*GATE_PREFIXES, *GATE_FILES, *code_prefixes, *code_files)
+    if any(
+        test == path
+        or (path.endswith("/") and test.startswith(path))
+        or (test.endswith("/") and path.startswith(test))
+        for test in test_paths
+        for path in guarded
+    ):
+        raise ValueError("Test paths cannot be gate or code paths.")
+    test_prefixes = ("tests/", *policy["test_prefixes"])
+    test_files = frozenset(policy["test_files"])
+
+    def is_test(path):
+        return path.startswith(test_prefixes) or path in test_files
+
+    return is_test, is_code
 
 
 def check(body, changed_paths, template, policy=None):
     errors = []
-    is_test = test_path_matcher(
-        policy
-        if policy is not None
-        else {
-            "test_prefixes": [],
-            "test_files": [],
-        }
+    is_test, is_code = path_matchers(
+        policy if policy is not None else {field: [] for field in POLICY_FIELDS}
     )
     paths = tuple(changed_paths)
     # Restricted grammar: do not certify Markdown whose presentation
@@ -176,14 +214,16 @@ def check(body, changed_paths, template, policy=None):
             errors.append("Do not repeat a selected class.")
         if "No Class Needed" in selected and len(selected) != 1:
             errors.append("No Class Needed cannot be combined with another class.")
-        code = sorted(p for p in paths if p.startswith(NEEDS_CLASS_PREFIXES))
+        code = sorted(p for p in paths if is_code(p) or is_test(p))
         if "No Class Needed" in selected and code:
             errors.append(
-                "No Class Needed is for pull requests with no project code; "
+                "No Class Needed is for pull requests with no project code or tests; "
                 "this one changes " + ", ".join(code[:3]) + "."
             )
         if "Test Change" in selected and (
-            len(selected) != 1 or not paths or not all(map(is_test, paths))
+            len(selected) != 1
+            or not paths
+            or not all(is_test(path) and not is_code(path) for path in paths)
         ):
             errors.append("Test Change must stand alone and change only test paths.")
     review = section(body, "Review questions")

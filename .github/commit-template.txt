@@ -18,6 +18,17 @@ Tags:
 # Use None alone when none fits. All other labels stay out.
 # Tags belong in the body, not before the subject.
 #
+# The Byline check refuses a line that starts with one word, which may hold
+# hyphens or underscores, followed by a colon and a space or by an equals
+# sign, such as "Note: ..." or "key=...", unless the word is Why, How or
+# Tags. Reword such a line or join it to the line before.
+# It also refuses credit lines in any capitalization: a co-author label,
+# however spelled; any hyphenated label ending in "-by:"; one to four words
+# followed by " by:" at the start of a line; a line that starts
+# with "Generated", "Made", "Created", "Written", "Built", "Produced",
+# "Assisted" or "Authored" followed by "with", "by" or "using"; and any
+# noreply or no-reply email address.
+#
 # Never put private conversation references, secrets or personal details here.
 # Delete prompts and comments from the finished message.
 #

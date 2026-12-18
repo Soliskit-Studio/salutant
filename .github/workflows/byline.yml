@@ -15,7 +15,7 @@ jobs:
     # Byline's shared check, pinned to one Byline commit. A pull request
     # may change this file only by moving the pin to a commit on
     # Byline's main.
-    uses: Soliskit-Studio/byline/.github/workflows/verify-bylines.yml@084f1db2c0dc8b330fbd04280ed0cf0a275c41b6
+    uses: Soliskit-Studio/byline/.github/workflows/verify-bylines.yml@c9bc41ece8f7f0cd611d45ba685ba9a6907ec6be
     with:
       # The required author and committer, as "Name <email>". Verification
       # stops when the organization variable is not set.
