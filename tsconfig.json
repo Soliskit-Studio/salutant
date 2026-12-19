@@ -3,7 +3,7 @@
     "allowJs": true,
     "checkJs": true,
     "noEmit": true,
-    "target": "es2022",
+    "target": "ES2025",
     "module": "nodenext",
     "moduleResolution": "nodenext",
     "skipLibCheck": true,

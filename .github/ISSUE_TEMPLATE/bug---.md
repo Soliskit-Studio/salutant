@@ -26,6 +26,6 @@ Paste the code here.
 ```
 commit:  the Git commit of Salutant
 host:    where you ran Salutant
-Node.js: version, if used
+Node.js: version
 browser: name and version
 ```

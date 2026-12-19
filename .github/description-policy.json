@@ -1,8 +1,11 @@
 {
   "source_commit": "c9bc41ece8f7f0cd611d45ba685ba9a6907ec6be",
-  "test_prefixes": [],
+  "test_prefixes": [
+    "tests/"
+  ],
   "test_files": [],
   "code_prefixes": [
+    "scripts/",
     "src/"
   ],
   "code_files": []

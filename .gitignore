@@ -1,16 +1,19 @@
-node_modules/
+# Shared by every Soliskit Studio repo
 .DS_Store
-*.log
-tests/measurement/fixtures/fixture-src.js
-.stryker-tmp/
 __pycache__/
 *.pyc
-reports/
-
-# Local environment files
+.ruff_cache/
 .env
 .env.*
 !.env.example
+
+node_modules/
+*.log
+tests/measurement/fixtures/fixture-src.js
+.stryker-tmp/
+reports/
+
+# Local environment files
 .dev.vars
 .dev.vars.*
 !.dev.vars.example

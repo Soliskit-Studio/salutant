@@ -78,13 +78,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          push_branch() {
-            auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
-            echo "::add-mask::$auth"
-            git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push origin "$1"
-            # Record provenance only after the non-force push succeeds.
-            printf 'DEPENDENCY_CANDIDATE refs/heads/%s %s\n' "$1" "$(git rev-parse --verify HEAD)"
-          }
           # The commit identity, as Name <email>, from the BYLINE_IDENTITY variable
           identity_pattern='^([^<>]*[^<>[:space:]]) <([^<>[:space:]@]+@[^<>[:space:]@]+)>$'
           [[ "${BYLINE_IDENTITY:-}" =~ $identity_pattern ]] || {
@@ -114,7 +107,7 @@ jobs:
           How: bare npm update with save disabled; greatest versions satisfying all
           declared ranges; package.json untouched; no constraint overridden
           Tags: None"
-          push_branch "$BRANCH"
+          .github/scripts/push-branch.sh "$BRANCH"
           git checkout -
 
       - name: Classify direct updates against registry dist-tags
@@ -129,15 +122,24 @@ jobs:
           const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
           const direct = [...Object.keys(pkg.dependencies || {}), ...Object.keys(pkg.devDependencies || {})];
           const maj = v => (v || "0").split(".")[0];
-          const B = [], C = [];
+          const core = v => (v || "0").split("-")[0].split(".").map(n => parseInt(n, 10) || 0);
+          const newer = (a, b) => {
+            const x = core(a), y = core(b);
+            for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+            return false;
+          };
+          const B = [], C = [], O = [];
           for (const d of direct) {
             const wanted = (lock["node_modules/" + d] || {}).version;
             const latest = execSync(`npm view ${d} version`, { encoding: "utf8" }).trim();
-            if (wanted !== latest) (maj(wanted) !== maj(latest) ? C : B).push(`${d}@${latest}`);
+            if (wanted === latest) continue;
+            if (!newer(latest, wanted)) { O.push(`${d} ${wanted}: registry latest is ${latest}, which is not newer`); continue; }
+            (maj(wanted) !== maj(latest) ? C : B).push(`${d}@${latest}`);
           }
           fs.writeFileSync("direct-same-major.txt", B.join("\n"));
           fs.writeFileSync("direct-major.txt", C.join("\n"));
-          console.log(JSON.stringify({ trackB: B, trackC: C }));
+          fs.writeFileSync("direct-older.txt", O.join("\n"));
+          console.log(JSON.stringify({ trackB: B, trackC: C, notNewer: O }));
           NODE
 
       - name: Probe - verify save flags on this runner's npm
@@ -166,13 +168,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          push_branch() {
-            auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
-            echo "::add-mask::$auth"
-            git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push origin "$1"
-            # Record provenance only after the non-force push succeeds.
-            printf 'DEPENDENCY_CANDIDATE refs/heads/%s %s\n' "$1" "$(git rev-parse --verify HEAD)"
-          }
           [ -s direct-same-major.txt ] || exit 0
           # The commit identity, as Name <email>, from the BYLINE_IDENTITY variable
           identity_pattern='^([^<>]*[^<>[:space:]]) <([^<>[:space:]@]+@[^<>[:space:]@]+)>$'
@@ -229,6 +224,13 @@ jobs:
           if(diffs.length){console.error(diffs.join("\n"));process.exit(1);}
           console.log("post-diff guard ok: only intended spec changes, styles preserved");
           GUARD
+          # Clean-install verification: the checks install with `npm ci`, so the
+          # branch must pass it before it is published. A failure stops the
+          # step with nothing pushed, and the next run tries again.
+          if ! npm ci --ignore-scripts --no-audit --no-fund --loglevel=error; then
+            echo "clean npm ci fails with the same-major updates; not publishing branch"
+            exit 1
+          fi
           git add package.json package-lock.json
           git commit -m "Update direct dependencies to latest same-major versions
 
@@ -236,7 +238,7 @@ jobs:
           How: exact pinned installs computed from registry dist-tags;
           installed versions verified after install
           Tags: None"
-          push_branch "$BRANCH"
+          .github/scripts/push-branch.sh "$BRANCH"
           git checkout -
 
       - name: Track C - one branch per major direct update (exact pins)
@@ -247,13 +249,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          push_branch() {
-            auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
-            echo "::add-mask::$auth"
-            git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push origin "$1"
-            # Record provenance only after the non-force push succeeds.
-            printf 'DEPENDENCY_CANDIDATE refs/heads/%s %s\n' "$1" "$(git rev-parse --verify HEAD)"
-          }
           [ -s direct-major.txt ] || exit 0
           # The commit identity, as Name <email>, from the BYLINE_IDENTITY variable
           identity_pattern='^([^<>]*[^<>[:space:]]) <([^<>[:space:]@]+@[^<>[:space:]@]+)>$'
@@ -319,12 +314,8 @@ jobs:
               continue
             fi
             git add package.json package-lock.json
-            git commit -m "Update $pkg to latest major
-
-            Why: new major version available (daily inventory)
-            How: exact pinned install $spec; installed version verified
-            Tags: None"
-            push_branch "$BRANCH"
+            git commit -m "$(printf 'Update %s to latest major\n\nWhy: new major version available (daily inventory)\nHow: exact pinned install %s; installed version verified\nTags: None' "$pkg" "$spec")"
+            .github/scripts/push-branch.sh "$BRANCH"
             git checkout -
           done < direct-major.txt
 
@@ -336,6 +327,9 @@ jobs:
           {
             echo "### Blocked direct major updates (separate review, one PR each)"
             if [ -s direct-major.txt ]; then sed 's/^/- /' direct-major.txt; else echo "- none"; fi
+            echo
+            echo "### Registry latest is not newer than the installed version (not proposed)"
+            if [ -s direct-older.txt ]; then sed 's/^/- /' direct-older.txt; else echo "- none"; fi
             echo
             echo "### Skipped this run (clean npm ci fails; retried on each run)"
             if [ -s skipped-major.txt ]; then sed 's/^/- /' skipped-major.txt; else echo "- none"; fi

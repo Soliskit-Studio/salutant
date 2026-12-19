@@ -6,7 +6,7 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   schedule:
-    - cron: '20 7 * * 6'
+    - cron: '15 10 * * 6' # Saturdays 10:15 AM Los Angeles time
       timezone: 'America/Los_Angeles'
   workflow_dispatch:
 
@@ -37,6 +37,8 @@ jobs:
           if git grep -Il "$(printf '\r')"; then
             echo 'CRLF line endings found in the files above'; exit 1
           fi
+      - name: Lint workflows and shell scripts
+        run: .github/scripts/lint-workflows.sh
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: package.json
@@ -45,7 +47,9 @@ jobs:
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
-      - run: pip install ruff==0.17.4
+        with:
+          python-version: "3.12"
+      - run: pip install ruff==0.17.8
       - run: ruff check .
       - run: ruff format --check .
       - run: npm run lint
@@ -63,9 +67,11 @@ jobs:
         shell: bash
         run: |
           count() { grep -E "^(#|ℹ) $1 [0-9]+" "$RUNNER_TEMP/test-output.txt" | tail -n 1 | grep -oE '[0-9]+$' || true; }
-          echo "tests=$(count tests)" >> "$GITHUB_OUTPUT"
-          echo "skipped=$(count skipped)" >> "$GITHUB_OUTPUT"
-          echo "skipped_names=$(grep -E ' # SKIP|^﹣ ' "$RUNNER_TEMP/test-output.txt" | sed -E 's/^ *ok [0-9]+ - //; s/ # SKIP.*//; s/^﹣ //; s/ \([0-9.]+ms\).*$//' | sort | paste -sd'|' -)" >> "$GITHUB_OUTPUT"
+          {
+            echo "tests=$(count tests)"
+            echo "skipped=$(count skipped)"
+            echo "skipped_names=$(grep -E ' # SKIP|^﹣ ' "$RUNNER_TEMP/test-output.txt" | sed -E 's/^ *ok [0-9]+ - //; s/ # SKIP.*//; s/^﹣ //; s/ \([0-9.]+ms\).*$//' | sort | paste -sd'|' -)"
+          } >> "$GITHUB_OUTPUT"
 
   webkit:
     runs-on: ubuntu-latest
@@ -108,9 +114,11 @@ jobs:
         shell: bash
         run: |
           count() { grep -E "^(#|ℹ) $1 [0-9]+" "$RUNNER_TEMP/webkit-output.txt" | tail -n 1 | grep -oE '[0-9]+$' || true; }
-          echo "tests=$(count tests)" >> "$GITHUB_OUTPUT"
-          echo "skipped=$(count skipped)" >> "$GITHUB_OUTPUT"
-          echo "skipped_names=$(grep -E ' # SKIP' "$RUNNER_TEMP/webkit-output.txt" | sed -E 's/^ *ok [0-9]+ - //; s/ # SKIP.*//' | sort | paste -sd'|' -)" >> "$GITHUB_OUTPUT"
+          {
+            echo "tests=$(count tests)"
+            echo "skipped=$(count skipped)"
+            echo "skipped_names=$(grep -E ' # SKIP' "$RUNNER_TEMP/webkit-output.txt" | sed -E 's/^ *ok [0-9]+ - //; s/ # SKIP.*//' | sort | paste -sd'|' -)"
+          } >> "$GITHUB_OUTPUT"
 
   # Final gate. Fails unless the test and webkit jobs succeeded, each ran
   # at least one test, and skips stay within what is allowed. The test job
@@ -327,19 +335,21 @@ jobs:
       # must be contiguous from line 1, end with the 99999 sentinel to
       # cover later file growth, and the AST check re-verifies coverage
       # before every ranged run: a mutated node type spanning a boundary
-      # fails the job instead of being silently skipped.
+      # fails the job instead of being silently skipped. A ranged entry
+      # lists every range of its file in shards; whole-file entries leave
+      # it empty.
       matrix:
         include:
-          - { shard: challenges, mutate: src/challenges.js }
-          - { shard: stub-app+assets, mutate: 'src/stub-app.js,src/assets.js' }
-          - { shard: service-helpers+routing, mutate: 'src/service-helpers.js,src/routing.js' }
-          - { shard: crypto+headers, mutate: 'src/crypto.js,src/headers.js' }
-          - { shard: verification+cleanup, mutate: 'src/verification.js,src/cleanup.js' }
-          - { shard: resends+storage, mutate: 'src/resends.js,src/storage.js' }
-          - { shard: service+mail-mock+worker, mutate: 'src/service.js,src/mail-mock.js,src/worker.js' }
-          - { shard: do-store, mutate: src/do-store.js }
-          - { shard: entry, mutate: src/entry.js }
-          - { shard: mail-resend, mutate: src/mail-resend.js }
+          - { shard: challenges, mutate: src/challenges.js, shards: '' }
+          - { shard: stub-app+assets, mutate: 'src/stub-app.js,src/assets.js', shards: '' }
+          - { shard: service-helpers+routing, mutate: 'src/service-helpers.js,src/routing.js', shards: '' }
+          - { shard: crypto+headers, mutate: 'src/crypto.js,src/headers.js', shards: '' }
+          - { shard: verification+cleanup, mutate: 'src/verification.js,src/cleanup.js', shards: '' }
+          - { shard: resends+storage, mutate: 'src/resends.js,src/storage.js', shards: '' }
+          - { shard: service+mail-mock+worker, mutate: 'src/service.js,src/mail-mock.js,src/worker.js', shards: '' }
+          - { shard: do-store, mutate: src/do-store.js, shards: '' }
+          - { shard: entry, mutate: src/entry.js, shards: '' }
+          - { shard: mail-resend, mutate: src/mail-resend.js, shards: '' }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -468,12 +478,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          node -e '
-            const r = JSON.parse(require("fs").readFileSync("reports/mutation/mutation.json", "utf8"));
-            const total = Object.values(r.files ?? {}).reduce((n, f) => n + (f.mutants?.length ?? 0), 0);
-            if (total === 0) { console.error("Vacuous shard: mutation report lists 0 mutants"); process.exit(1); }
-            console.log(`Report lists ${total} mutants.`);
-          '
+          node <<'NODE'
+          const r = JSON.parse(require("fs").readFileSync("reports/mutation/mutation.json", "utf8"));
+          const total = Object.values(r.files ?? {}).reduce((n, f) => n + (f.mutants?.length ?? 0), 0);
+          if (total === 0) { console.error("Vacuous shard: mutation report lists 0 mutants"); process.exit(1); }
+          console.log(`Report lists ${total} mutants.`);
+          NODE
       # The pinned instrumenter is a devDependency, so npm ci already
       # installed it at the lockfile version. The check compares the report
       # this job produced against the mutants generated for the shard's
