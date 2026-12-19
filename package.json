@@ -19,8 +19,8 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
-    "@stryker-mutator/core": "10.1.1",
-    "@stryker-mutator/instrumenter": "10.1.1",
+    "@stryker-mutator/core": "10.2.0",
+    "@stryker-mutator/instrumenter": "10.2.0",
     "@types/node": "26.6.12",
     "eslint": "10.17.0",
     "eslint-config-prettier": "10.2.0",
@@ -35,7 +35,7 @@
     "v8-to-istanbul": "9.3.0"
   },
   "dependencies": {
-    "wrangler": "4.175.0"
+    "wrangler": "4.176.0"
   },
   "overrides": {
     "typed-rest-client": {
