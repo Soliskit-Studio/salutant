@@ -8,8 +8,8 @@ same browser. The app redeems the code with Salutant, using a secret only it
 holds, before completing sign-in. Salutant does not manage the app's account or session.
 
 This repo holds Phase 1: a local prototype that replaces outside services
-with stand-ins. The tests run on any machine with Node.js 26.13.0 and need
-no accounts, credentials or network. The repo also holds the code that
+with stand-ins. The local unit tests for the mock need no accounts,
+credentials or access to outside services after setup. The repo also holds the code that
 sends real email through Resend (`src/mail-resend.js`), the Worker entry
 (`src/entry.js`, `wrangler.jsonc`) and a manual deploy workflow
 (`.github/workflows/deploy.yml`). Phase 1 is merged, and the service is live at
@@ -30,9 +30,13 @@ registered yet, so end-to-end sign-in is still unverified.
 - `src/` holds the service, the stub app and the mail senders (the mock sender and the Resend sender).
 - `tests/` holds the test suite, named by requirement.
 
-## Run the tests
+## Run the local unit tests
 
-```
+Install the Node.js version pinned in `package.json`. From the repository root, install the pinned npm and the locked dependencies before running the tests:
+
+```sh
+npm install --global "npm@$(node -p 'require("./package.json").engines.npm')"
+npm ci
 npm test
 ```
 
