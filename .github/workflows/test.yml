@@ -43,7 +43,7 @@ jobs:
         with:
           node-version-file: package.json
           cache: npm
-      - run: npm install --global npm@12.2.3
+      - run: .github/scripts/install-pinned-npm.sh
       - run: npm ci
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
@@ -89,7 +89,7 @@ jobs:
         with:
           node-version-file: package.json
           cache: npm
-      - run: npm install --global npm@12.2.3
+      - run: .github/scripts/install-pinned-npm.sh
       - run: npm ci
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
@@ -360,7 +360,7 @@ jobs:
         with:
           node-version-file: package.json
           cache: npm
-      - run: npm install --global npm@12.2.3
+      - run: .github/scripts/install-pinned-npm.sh
       # tsconfig.json stays excluded from the mutation sandbox. Every shard
       # runs npm ci first: the mutation runner and the instrumenter are
       # devDependencies now, and the ranged-shard AST check requires espree

@@ -26,7 +26,7 @@ jobs:
         with:
           node-version-file: package.json
           cache: npm
-      - run: npm install --global npm@12.2.3
+      - run: .github/scripts/install-pinned-npm.sh
       - name: Install from the lockfile
         run: npm ci --ignore-scripts
       - name: Run the test suite
