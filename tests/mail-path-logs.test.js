@@ -166,8 +166,8 @@ for (const scenario of scenarios) {
       withheld: [{ outcome: 'withheld_before_provider' }],
       rejected: [start, timed('provider_rejected', 100)],
       unauthorized: [start, timed('provider_credentials_rejected', 100)],
-      forbidden: [start, timed('provider_credentials_rejected', 100)],
-      throttled: [start, timed('provider_throttled', 100)],
+      forbidden: [start, timed('provider_forbidden', 100)],
+      throttled: [start, timed('provider_limit_rejected', 100)],
       resend: [start, timed('provider_accepted', 100)],
       resolved: [
         start,

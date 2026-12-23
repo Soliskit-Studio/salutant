@@ -28,7 +28,7 @@ const RECORD_TTL_MS = 24 * 3_600_000
 /**
  * @typedef {{ outcome: 'accepted', providerId: string, reason?: undefined }
  *   | { outcome: 'uncertain', reason?: 'provider_timeout' | 'provider_body_timeout' | 'provider_transport_error' | 'provider_server_error' | 'provider_invalid_receipt' }
- *   | { outcome: 'failed', reason?: 'provider_credentials_rejected' | 'provider_throttled' | 'provider_rejected' }} SendResult
+ *   | { outcome: 'failed', reason?: 'provider_credentials_rejected' | 'provider_forbidden' | 'provider_limit_rejected' | 'provider_rejected' }} SendResult
  */
 /**
  * @typedef {{ state: 'sent', providerId: string }
@@ -143,10 +143,11 @@ export class ResendMailAdapter {
     // Preserve the refusal outcome while recording its fixed category.
     switch (res.status) {
       case 401:
-      case 403:
         return { outcome: 'failed', reason: 'provider_credentials_rejected' }
+      case 403:
+        return { outcome: 'failed', reason: 'provider_forbidden' }
       case 429:
-        return { outcome: 'failed', reason: 'provider_throttled' }
+        return { outcome: 'failed', reason: 'provider_limit_rejected' }
       default:
         return { outcome: 'failed', reason: 'provider_rejected' }
     }
