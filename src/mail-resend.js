@@ -48,7 +48,7 @@ export class ResendMailAdapter {
   constructor({
     apiKey,
     from,
-    fetchImpl = fetch,
+    fetchImpl = fetch.bind(globalThis),
     timeoutMs = DEFAULT_TIMEOUT_MS
   }) {
     if (!apiKey) throw new Error('adapter contract: apiKey is required')

@@ -98,6 +98,66 @@ void test('accepted send: returns providerId, sends idempotency key and plain-te
   })
 })
 
+void test('default fetch keeps the adapter out of the receiver on send and both reads', async (t) => {
+  const now = new Date().toISOString()
+  const f = stubFetch([
+    { status: 200, body: { id: 'prov-1' } },
+    { status: 200, body: { id: 'prov-1' } },
+    { status: 503, body: {} },
+    {
+      status: 200,
+      body: {
+        data: [
+          { id: 'prov-2', subject: MSG.subject, to: [MSG.to], created_at: now }
+        ]
+      }
+    }
+  ])
+  t.mock.method(
+    globalThis,
+    'fetch',
+    /**
+     * @this {unknown}
+     * @param {Parameters<typeof fetch>[0]} input
+     * @param {Parameters<typeof fetch>[1]} [init]
+     */
+    function (input, init) {
+      if (this !== undefined && this !== globalThis)
+        throw new TypeError('Illegal invocation')
+      return f(input, init)
+    }
+  )
+  const a = new ResendMailAdapter({ apiKey: KEY, from: FROM })
+  assert.deepEqual(await a.send(MSG), {
+    outcome: 'accepted',
+    providerId: 'prov-1'
+  })
+  assert.deepEqual(await a.reconcile('req-1'), {
+    state: 'sent',
+    providerId: 'prov-1'
+  })
+  assert.deepEqual(await a.send({ ...MSG, requestId: 'req-2' }), {
+    outcome: 'uncertain',
+    reason: 'provider_server_error'
+  })
+  assert.deepEqual(await a.reconcile('req-2'), {
+    state: 'sent',
+    providerId: 'prov-2'
+  })
+  assert.deepEqual(
+    f.calls.map(({ method, url }) => [
+      method ?? 'GET',
+      new URL(url).pathname + new URL(url).search
+    ]),
+    [
+      ['POST', '/emails'],
+      ['GET', '/emails/prov-1'],
+      ['POST', '/emails'],
+      ['GET', '/emails?limit=100']
+    ]
+  )
+})
+
 void test('provider refusal (4xx) is failed, not retried', async () => {
   const f = stubFetch([{ status: 422, body: { message: 'invalid' } }])
   const a = adapter(f)
