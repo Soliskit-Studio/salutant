@@ -9,8 +9,21 @@ import { BrowserSession, OWNER, makeWorld, readCreated } from './helpers.js'
 
 /** @typedef {import('../src/service.js').ServiceLogEntry} ServiceLogEntry */
 
-for (const scenario of ['accepted', 'withheld', 'rejected', 'timeout']) {
-  void test(`private mail traces distinguish ${scenario} without changing the challenge response`, async (t) => {
+const scenarios = [
+  'accepted',
+  'withheld',
+  'rejected',
+  'unauthorized',
+  'forbidden',
+  'throttled',
+  'timeout',
+  'bodyTimeout',
+  'resolved',
+  'resend'
+]
+
+for (const scenario of scenarios) {
+  void test(`private mail traces distinguish ${scenario} without changing the public response`, async (t) => {
     const w = await makeWorld({
       allowlist: scenario === 'withheld' ? [] : [OWNER],
       config: { reconcileRetryDelayMs: 1 }
@@ -36,10 +49,22 @@ for (const scenario of ['accepted', 'withheld', 'rejected', 'timeout']) {
         methods.push(method)
         if (method === 'GET') {
           w.advance(125)
-          return Response.json({ object: 'list', data: [] })
+          const data =
+            scenario === 'resolved'
+              ? [
+                  {
+                    id: 'test-provider-receipt',
+                    to: [OWNER],
+                    subject: 'Your sign-in code',
+                    created_at: new Date().toISOString()
+                  }
+                ]
+              : []
+          return Response.json({ object: 'list', data })
         }
         w.advance(125)
         switch (scenario) {
+          case 'resend':
           case 'accepted':
             return Response.json({ id: 'test-provider-receipt' })
           case 'rejected':
@@ -47,6 +72,28 @@ for (const scenario of ['accepted', 'withheld', 'rejected', 'timeout']) {
               { message: 'private mock provider payload' },
               { status: 422 }
             )
+          case 'unauthorized':
+            return Response.json({}, { status: 401 })
+          case 'forbidden':
+            return Response.json({}, { status: 403 })
+          case 'throttled':
+            return Response.json({}, { status: 429 })
+          case 'bodyTimeout': {
+            const signal = init?.signal
+            assert.ok(signal)
+            return new Response(
+              new ReadableStream({
+                async pull(controller) {
+                  try {
+                    await setTimeout(1000, undefined, { signal })
+                  } catch {
+                    controller.error(new Error('test body timeout'))
+                  }
+                }
+              })
+            )
+          }
+          case 'resolved':
           case 'timeout':
             assert.ok(init?.signal)
             await setTimeout(1000, undefined, { signal: init.signal })
@@ -58,7 +105,20 @@ for (const scenario of ['accepted', 'withheld', 'rejected', 'timeout']) {
     })
     const browser = new BrowserSession(w)
     const { stateId } = await w.app.startSignIn()
-    const response = await browser.postChallenge({ address: OWNER, stateId })
+    let response = await browser.postChallenge({ address: OWNER, stateId })
+    let mailEvent = 'challenge_mail'
+    if (scenario === 'resend') {
+      const initial = await readCreated(response)
+      assert.ok(typeof initial.challengeId === 'string')
+      await w.service.drain()
+      w.advance(60_000)
+      methods.length = 0
+      mailEvent = 'resend_mail'
+      response = await browser.resend({
+        challengeId: initial.challengeId,
+        address: OWNER
+      })
+    }
     assert.equal(response.status, 200)
     const created = await readCreated(response)
     assert.deepEqual(Object.keys(created).sort(), [
@@ -70,8 +130,32 @@ for (const scenario of ['accepted', 'withheld', 'rejected', 'timeout']) {
     assert.ok(typeof created.challengeId === 'string')
     assert.ok(typeof created.requestId === 'string')
     await w.service.drain()
+    const reservation = w.store.get(`reservation:${created.requestId}`)
+    assert.ok(
+      typeof reservation === 'object' &&
+        reservation !== null &&
+        'outcome' in reservation
+    )
+    const expectedStored =
+      scenario === 'withheld'
+        ? 'withheld_unlisted'
+        : scenario === 'accepted' || scenario === 'resend'
+          ? 'accepted'
+          : scenario === 'timeout' ||
+              scenario === 'bodyTimeout' ||
+              scenario === 'resolved'
+            ? 'uncertain'
+            : 'failed'
+    assert.equal(reservation.outcome, expectedStored)
+    if (expectedStored === 'uncertain') {
+      assert.ok('reconciled' in reservation)
+      assert.equal(
+        reservation.reconciled,
+        scenario === 'resolved' ? 'sent' : 'unknown'
+      )
+    }
     consoleLog.mock.restore()
-    const mail = captured.filter((entry) => entry.event === 'challenge_mail')
+    const mail = captured.filter((entry) => entry.event === mailEvent)
     const timed = (
       /** @type {string} */ outcome,
       /** @type {number} */ elapsedMs
@@ -81,6 +165,23 @@ for (const scenario of ['accepted', 'withheld', 'rejected', 'timeout']) {
       accepted: [start, timed('provider_accepted', 100)],
       withheld: [{ outcome: 'withheld_before_provider' }],
       rejected: [start, timed('provider_rejected', 100)],
+      unauthorized: [start, timed('provider_credentials_rejected', 100)],
+      forbidden: [start, timed('provider_credentials_rejected', 100)],
+      throttled: [start, timed('provider_throttled', 100)],
+      resend: [start, timed('provider_accepted', 100)],
+      resolved: [
+        start,
+        timed('provider_timeout', 100),
+        { outcome: 'reconcile_started' },
+        timed('reconcile_sent', 100)
+      ],
+      bodyTimeout: [
+        start,
+        timed('provider_body_timeout', 100),
+        { outcome: 'reconcile_started' },
+        timed('reconcile_retry', 100),
+        timed('reconcile_unknown', 300)
+      ],
       timeout: [
         start,
         timed('provider_timeout', 100),
@@ -94,7 +195,7 @@ for (const scenario of ['accepted', 'withheld', 'rejected', 'timeout']) {
     assert.deepEqual(
       mail.map(({ time, event, source, ...result }) => {
         assert.match(time, /^\d{4}-\d{2}-\d{2}T/)
-        assert.equal(event, 'challenge_mail')
+        assert.equal(event, mailEvent)
         assert.equal(source, 'none')
         return result
       }),
@@ -104,9 +205,11 @@ for (const scenario of ['accepted', 'withheld', 'rejected', 'timeout']) {
       methods,
       scenario === 'withheld'
         ? []
-        : scenario === 'timeout'
+        : scenario === 'timeout' || scenario === 'bodyTimeout'
           ? ['POST', 'GET', 'GET']
-          : ['POST']
+          : scenario === 'resolved'
+            ? ['POST', 'GET']
+            : ['POST']
     )
     const serialized = JSON.stringify(mail)
     for (const forbidden of [

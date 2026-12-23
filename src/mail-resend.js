@@ -27,8 +27,8 @@ const RECORD_TTL_MS = 24 * 3_600_000
 
 /**
  * @typedef {{ outcome: 'accepted', providerId: string, reason?: undefined }
- *   | { outcome: 'uncertain', reason?: 'provider_timeout' | 'provider_transport_error' | 'provider_server_error' | 'provider_invalid_receipt' }
- *   | { outcome: 'failed', reason?: 'provider_rejected' }} SendResult
+ *   | { outcome: 'uncertain', reason?: 'provider_timeout' | 'provider_body_timeout' | 'provider_transport_error' | 'provider_server_error' | 'provider_invalid_receipt' }
+ *   | { outcome: 'failed', reason?: 'provider_credentials_rejected' | 'provider_throttled' | 'provider_rejected' }} SendResult
  */
 /**
  * @typedef {{ state: 'sent', providerId: string }
@@ -130,12 +130,26 @@ export class ResendMailAdapter {
       record.providerId = body.id
       return { outcome: 'accepted', providerId: body.id }
     }
-    if (res.ok)
-      return { outcome: 'uncertain', reason: 'provider_invalid_receipt' }
+    if (res.ok) {
+      return {
+        outcome: 'uncertain',
+        reason: signal.aborted
+          ? 'provider_body_timeout'
+          : 'provider_invalid_receipt'
+      }
+    }
     if (res.status >= 500)
       return { outcome: 'uncertain', reason: 'provider_server_error' }
-    // 4xx: the provider refused the send. This cannot produce a proof.
-    return { outcome: 'failed', reason: 'provider_rejected' }
+    // Preserve the refusal outcome while recording its fixed category.
+    switch (res.status) {
+      case 401:
+      case 403:
+        return { outcome: 'failed', reason: 'provider_credentials_rejected' }
+      case 429:
+        return { outcome: 'failed', reason: 'provider_throttled' }
+      default:
+        return { outcome: 'failed', reason: 'provider_rejected' }
+    }
   }
 
   // A provider-side timestamp can drift from this clock, so a send
