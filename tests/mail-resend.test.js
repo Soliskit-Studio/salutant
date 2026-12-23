@@ -101,20 +101,47 @@ void test('accepted send: returns providerId, sends idempotency key and plain-te
 void test('provider refusal (4xx) is failed, not retried', async () => {
   const f = stubFetch([{ status: 422, body: { message: 'invalid' } }])
   const a = adapter(f)
-  assert.deepEqual(await a.send(MSG), { outcome: 'failed' })
+  assert.deepEqual(await a.send(MSG), {
+    outcome: 'failed',
+    reason: 'provider_rejected'
+  })
   assert.equal(f.calls.length, 1)
 })
 
 void test('5xx and network failure are uncertain', async () => {
   const f1 = stubFetch([{ status: 500, body: {} }])
-  assert.deepEqual(await adapter(f1).send(MSG), { outcome: 'uncertain' })
+  assert.deepEqual(await adapter(f1).send(MSG), {
+    outcome: 'uncertain',
+    reason: 'provider_server_error'
+  })
   const f2 = stubFetch([{ throw: 'socket hangup' }])
-  assert.deepEqual(await adapter(f2).send(MSG), { outcome: 'uncertain' })
+  assert.deepEqual(await adapter(f2).send(MSG), {
+    outcome: 'uncertain',
+    reason: 'provider_transport_error'
+  })
+})
+
+void test('timeout construction failure remains uncertain without a provider call', async () => {
+  const f = stubFetch([])
+  const a = new ResendMailAdapter({
+    apiKey: KEY,
+    from: FROM,
+    fetchImpl: f,
+    timeoutMs: -1
+  })
+  assert.deepEqual(await a.send(MSG), {
+    outcome: 'uncertain',
+    reason: 'provider_transport_error'
+  })
+  assert.equal(f.calls.length, 0)
 })
 
 void test('2xx without a provider id is uncertain', async () => {
   const f = stubFetch([{ status: 200, body: {} }])
-  assert.deepEqual(await adapter(f).send(MSG), { outcome: 'uncertain' })
+  assert.deepEqual(await adapter(f).send(MSG), {
+    outcome: 'uncertain',
+    reason: 'provider_invalid_receipt'
+  })
 })
 
 void test('reconcile after accepted reads the provider record', async () => {
@@ -151,7 +178,10 @@ void test('reconcile after uncertain with no providerId reads the sent list and 
     { status: 200, body: { object: 'list', data: [] } }
   ])
   const a = adapter(f)
-  assert.deepEqual(await a.send(MSG), { outcome: 'uncertain' })
+  assert.deepEqual(await a.send(MSG), {
+    outcome: 'uncertain',
+    reason: 'provider_transport_error'
+  })
   // The provider's sent list has no match for the attempt, so the send
   // stays unknown: an empty list can be list lag.
   assert.deepEqual(await a.reconcile('req-1'), { state: 'unknown' })
@@ -183,7 +213,10 @@ void test('reconcile after uncertain settles on exactly one matching sent email'
     }
   ])
   const a = adapter(f)
-  assert.deepEqual(await a.send(MSG), { outcome: 'uncertain' })
+  assert.deepEqual(await a.send(MSG), {
+    outcome: 'uncertain',
+    reason: 'provider_transport_error'
+  })
   assert.deepEqual(await a.reconcile('req-1'), {
     state: 'sent',
     providerId: 'prov-9'
@@ -215,7 +248,10 @@ void test('reconcile after uncertain stays unknown when the list is ambiguous or
       { status: 200, body: { object: 'list', data } }
     ])
     const a = adapter(f)
-    assert.deepEqual(await a.send(MSG), { outcome: 'uncertain' })
+    assert.deepEqual(await a.send(MSG), {
+      outcome: 'uncertain',
+      reason: 'provider_transport_error'
+    })
     assert.deepEqual(await a.reconcile('req-1'), { state: 'unknown' })
   }
 })
@@ -228,7 +264,10 @@ void test('reconcile after uncertain stays unknown when the list read fails', as
   ]) {
     const f = stubFetch([{ throw: 'timeout' }, handler])
     const a = adapter(f)
-    assert.deepEqual(await a.send(MSG), { outcome: 'uncertain' })
+    assert.deepEqual(await a.send(MSG), {
+      outcome: 'uncertain',
+      reason: 'provider_transport_error'
+    })
     assert.deepEqual(await a.reconcile('req-1'), { state: 'unknown' })
   }
 })
@@ -267,7 +306,10 @@ void test('a non-JSON provider body is uncertain, not accepted', async () => {
     { status: 200, body: { object: 'list', data: [] } }
   ])
   const a = adapter(f)
-  assert.deepEqual(await a.send(MSG), { outcome: 'uncertain' })
+  assert.deepEqual(await a.send(MSG), {
+    outcome: 'uncertain',
+    reason: 'provider_invalid_receipt'
+  })
   assert.deepEqual(await a.reconcile('req-1'), { state: 'unknown' })
   assert.notEqual(f.calls[1].method, 'POST')
 })
@@ -418,7 +460,10 @@ void test('reconcile drops the record when the sent list settles the send', asyn
     }
   ])
   const a = adapter(f)
-  assert.deepEqual(await a.send(MSG), { outcome: 'uncertain' })
+  assert.deepEqual(await a.send(MSG), {
+    outcome: 'uncertain',
+    reason: 'provider_transport_error'
+  })
   assert.deepEqual(await a.reconcile('req-1'), {
     state: 'sent',
     providerId: 'prov-9'

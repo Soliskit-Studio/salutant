@@ -14,12 +14,18 @@ void test('logs hold no codes, proofs or addresses; subject lines carry no code'
   assert.ok(!logText.includes(OWNER), 'no address in logs')
   assert.ok(!logText.includes(r.verified.code), 'no redeem code in logs')
   for (const entry of w.logSink) {
-    assert.deepEqual(Object.keys(entry).sort(), [
-      'event',
-      'outcome',
-      'source',
-      'time'
-    ])
+    const ordinaryKeys = ['event', 'outcome', 'source', 'time']
+    if ('elapsedMs' in entry) {
+      assert.ok(entry.event.endsWith('_mail'))
+      assert.equal(entry.source, 'none')
+      assert.equal(entry.elapsedMs % 100, 0)
+      assert.deepEqual(Object.keys(entry).sort(), [
+        'elapsedMs',
+        ...ordinaryKeys
+      ])
+    } else {
+      assert.deepEqual(Object.keys(entry).sort(), ordinaryKeys)
+    }
   }
   for (const mail of w.mailer.outbox) {
     assert.equal(mail.subject, 'Your sign-in code')

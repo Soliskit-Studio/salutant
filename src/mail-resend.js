@@ -26,9 +26,9 @@ const BASE_URL = 'https://api.resend.com'
 const RECORD_TTL_MS = 24 * 3_600_000
 
 /**
- * @typedef {{ outcome: 'accepted', providerId: string }
- *   | { outcome: 'uncertain' }
- *   | { outcome: 'failed' }} SendResult
+ * @typedef {{ outcome: 'accepted', providerId: string, reason?: undefined }
+ *   | { outcome: 'uncertain', reason?: 'provider_timeout' | 'provider_transport_error' | 'provider_server_error' | 'provider_invalid_receipt' }
+ *   | { outcome: 'failed', reason?: 'provider_rejected' }} SendResult
  */
 /**
  * @typedef {{ state: 'sent', providerId: string }
@@ -96,16 +96,24 @@ export class ResendMailAdapter {
       attemptedAtMs: now
     })
     let res
+    /** @type {AbortSignal | undefined} */
+    let signal
     try {
+      signal = AbortSignal.timeout(this.timeoutMs)
       res = await this.fetchImpl(`${BASE_URL}/emails`, {
         method: 'POST',
         headers: this.headers(requestId),
         body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(this.timeoutMs)
+        signal
       })
     } catch {
       // Timeout or network failure: the send may or may not have happened.
-      return { outcome: 'uncertain' }
+      return {
+        outcome: 'uncertain',
+        reason: signal?.aborted
+          ? 'provider_timeout'
+          : 'provider_transport_error'
+      }
     }
     const body = await this.readJson(res)
     if (
@@ -122,9 +130,12 @@ export class ResendMailAdapter {
       record.providerId = body.id
       return { outcome: 'accepted', providerId: body.id }
     }
-    if (res.ok || res.status >= 500) return { outcome: 'uncertain' }
+    if (res.ok)
+      return { outcome: 'uncertain', reason: 'provider_invalid_receipt' }
+    if (res.status >= 500)
+      return { outcome: 'uncertain', reason: 'provider_server_error' }
     // 4xx: the provider refused the send. This cannot produce a proof.
-    return { outcome: 'failed' }
+    return { outcome: 'failed', reason: 'provider_rejected' }
   }
 
   // A provider-side timestamp can drift from this clock, so a send

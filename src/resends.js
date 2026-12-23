@@ -200,7 +200,9 @@ export async function resend(
     })
   }
   if (listedNow) {
-    service._trackSend(requestId, address, code)
+    service._trackSend(requestId, address, code, 'resend')
+  } else {
+    service.logMail('resend', 'withheld_before_provider')
   }
   service.log('resend', 'accepted', sourceHash)
   return respondAndRecord(200, {

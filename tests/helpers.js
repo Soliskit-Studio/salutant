@@ -17,7 +17,7 @@ export const ATTACKER = 'attacker@example.test'
 
 /**
  * The test-only recording sink's entry. The production sink stores nothing.
- * @typedef {{time: string, event: string, outcome: string, source: string}} TestLogEntry
+ * @typedef {import('../src/service.js').ServiceLogEntry} TestLogEntry
  */
 
 /**

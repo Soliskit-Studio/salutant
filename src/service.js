@@ -48,6 +48,8 @@ export const DEFAULT_CONFIG = {
 /**
  * @typedef {import('./service-helpers.js').ServiceStore} ServiceStore
  * @typedef {import('./service-helpers.js').ServiceMailer} ServiceMailer
+ * @typedef {{time: string, event: string, outcome: string, source: string, elapsedMs?: number}} ServiceLogEntry
+ * @typedef {'challenge' | 'resend'} MailPath
  */
 
 /**
@@ -57,7 +59,7 @@ export const DEFAULT_CONFIG = {
  * serviceOrigin: string, codeHmacKeyBytes: BufferSource,
  * stateHmacKeyBytes: BufferSource,
  * clock?: () => number,
- * logSink?: {push(...entries: {time: string, event: string, outcome: string, source: string}[]): unknown},
+ * logSink?: {push(...entries: ServiceLogEntry[]): unknown},
  * config?: Partial<typeof DEFAULT_CONFIG>}} ServiceOptions
  */
 export class SalutantService {
@@ -72,7 +74,7 @@ export class SalutantService {
     codeHmacKeyBytes, // a service secret in production
     stateHmacKeyBytes, // a separate service secret for address/source-linked state
     clock = () => Date.now(),
-    logSink = /** @type {Array<{ time: string, event: string, outcome: string, source: string }>} */ ([]),
+    logSink = /** @type {Array<ServiceLogEntry>} */ ([]),
     config = {}
   }) {
     this.store = store
@@ -126,6 +128,33 @@ export class SalutantService {
     })
   }
 
+  // Private delivery breadcrumbs. Each stage is a fixed label, with no
+  // request-linked values. Optional elapsed time is rounded to 100 ms.
+  /**
+   * @param {MailPath} path
+   * @param {string} outcome
+   * @param {number} [startedAt]
+   */
+  logMail(path, outcome, startedAt) {
+    const now = this.clock()
+    const entry = {
+      time: new Date(now).toISOString(),
+      event: `${path}_mail`,
+      outcome,
+      source: 'none'
+    }
+    try {
+      if (startedAt === undefined) {
+        this.logSink.push(entry)
+      } else {
+        const elapsedMs = Math.round(Math.max(0, now - startedAt) / 100) * 100
+        this.logSink.push({ ...entry, elapsedMs })
+      }
+    } catch {
+      // Losing a diagnostic entry must not cancel or change a send.
+    }
+  }
+
   /**
    * @param {CryptoKey} key
    * @param {string} message
@@ -172,11 +201,14 @@ export class SalutantService {
    * @param {string} requestId
    * @param {string} address
    * @param {string} code
+   * @param {MailPath} path
    */
-  async _sendCode(requestId, address, code) {
+  async _sendCode(requestId, address, code, path) {
     // Acceptance is not delivery (R5): an uncertain send is not retried
     // automatically, counts against the budget, and is reconciled
     // against the provider's send record.
+    const startedAt = this.clock()
+    this.logMail(path, 'adapter_started')
     const result = await this.mailer.send({
       requestId,
       to: address,
@@ -187,9 +219,13 @@ export class SalutantService {
       const r = s.getRef(`reservation:${requestId}`)
       if (r) writeStoredField(r, 'outcome', result.outcome)
     })
+    this.logMail(path, result.reason ?? `provider_${result.outcome}`, startedAt)
     if (result.outcome === 'uncertain') {
+      const reconcileStartedAt = this.clock()
+      this.logMail(path, 'reconcile_started')
       let rec = await this.mailer.reconcile(requestId)
       if (rec.state === 'unknown') {
+        this.logMail(path, 'reconcile_retry', reconcileStartedAt)
         // The provider's list can lag behind a send. Read it once more
         // after a short delay before settling for unknown.
         await new Promise((resolve) => {
@@ -203,6 +239,7 @@ export class SalutantService {
         const r = s.getRef(`reservation:${requestId}`)
         if (r) writeStoredField(r, 'reconciled', rec.state)
       })
+      this.logMail(path, `reconcile_${rec.state}`, reconcileStartedAt)
     }
   }
 
@@ -213,11 +250,13 @@ export class SalutantService {
    * @param {string} requestId
    * @param {string} address
    * @param {string} code
+   * @param {MailPath} path
    */
-  _trackSend(requestId, address, code) {
-    const tracked = this._sendCode(requestId, address, code)
+  _trackSend(requestId, address, code, path) {
+    const tracked = this._sendCode(requestId, address, code, path)
       .catch(() => {
         this.log('send', 'failed', 'none')
+        this.logMail(path, 'unexpected_error')
       })
       .finally(() => {
         this.pendingSends = this.pendingSends.filter((p) => p !== tracked)

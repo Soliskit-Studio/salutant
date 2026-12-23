@@ -154,7 +154,7 @@ void test('verify and redeem log their exact entries', async () => {
       { event: 'redeem', outcome: 'redeemed', sourceIsHash: false }
     ]
   )
-  for (const entry of w.logSink) {
+  for (const entry of w.logSink.filter((e) => !e.event.endsWith('_mail'))) {
     assert.deepEqual(Object.keys(entry), ['time', 'event', 'outcome', 'source'])
   }
 })

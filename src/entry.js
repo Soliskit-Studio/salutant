@@ -39,7 +39,7 @@ import { respond } from './headers.js'
  * no in-memory copy is kept.
  */
 export class ConsoleLogSink {
-  /** @param {...{ time: string, event: string, outcome: string, source: string }} entries */
+  /** @param {...import('./service.js').ServiceLogEntry} entries */
   push(...entries) {
     for (const entry of entries) console.log(entry)
   }

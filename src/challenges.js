@@ -369,12 +369,13 @@ async function createChallengeBody(service, request) {
   // An unlisted address costs no mail quota (R8) but gets the same
   // response and does the same storage work (R3).
   if (listed) {
-    service._trackSend(requestId, address, code)
+    service._trackSend(requestId, address, code, 'challenge')
   } else {
     service.store.transact((s) => {
       const r = s.getRef(`reservation:${requestId}`)
       if (r) writeStoredField(r, 'outcome', 'withheld_unlisted')
     })
+    service.logMail('challenge', 'withheld_before_provider')
   }
   service.log('challenge', 'accepted', sourceHash)
 

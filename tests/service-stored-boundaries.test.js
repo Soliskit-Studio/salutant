@@ -226,7 +226,7 @@ void test('nullish challenge members fail at their first read and a primitive re
   const w = await makeWorld()
   w.store.set('reservation:primitive', true)
   await assert.rejects(
-    w.service._sendCode('primitive', OWNER, '123456'),
+    w.service._sendCode('primitive', OWNER, '123456', 'challenge'),
     TypeError
   )
   assert.equal(
