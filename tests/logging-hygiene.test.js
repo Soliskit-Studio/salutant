@@ -40,9 +40,9 @@ void test('logs hold no codes, proofs or addresses; subject lines carry no code'
 })
 
 // R10: scan the working tree for secrets. The scan is also a test so it
-// runs in any future CI.
+// runs in any future CI. It skips only folders that Git keeps out of the repo.
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
-const SKIP_DIRS = new Set(['.git', 'node_modules'])
+const SKIP_DIRS = new Set(['.git', '.wrangler', 'node_modules'])
 const PATTERNS = [
   /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
   /AKIA[0-9A-Z]{16}/, // AWS access key id
@@ -77,6 +77,11 @@ function scanPublicFiles(files) {
 }
 
 void test('the working tree holds no secrets', () => {
+  const ignored = readFileSync(join(ROOT, '.gitignore'), 'utf8').split('\n')
+  for (const name of SKIP_DIRS) {
+    if (name === '.git') continue
+    assert.ok(ignored.includes(`${name}/`), `${name} is ignored`)
+  }
   const files = new Map(
     [...walk(ROOT)].map((file) => [
       relative(ROOT, file).split(sep).join('/'),

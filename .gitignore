@@ -11,6 +11,7 @@ node_modules/
 *.log
 tests/measurement/fixtures/fixture-src.js
 .stryker-tmp/
+.wrangler/
 reports/
 
 # Local environment files
