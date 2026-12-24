@@ -11,10 +11,11 @@ This repo holds the service, the code that sends real email through Resend
 (`src/mail-resend.js`), the Worker entry (`src/entry.js`, `wrangler.jsonc`)
 and a manual deploy workflow (`.github/workflows/deploy.yml`). The unit tests
 run the service against stand-ins for storage and mail, so they need no
-accounts, credentials or access to outside services after setup. The service
-has been live at https://salutant.soliskit.com since November 3, 2026, on the Workers Free plan,
-in an owner-only trial: only the owner's address can sign in and no app is
-registered yet, so end-to-end sign-in is still unverified.
+accounts, credentials or access to outside services after setup.
+
+The live service runs on Cloudflare Workers. Pinto's homepage offers Host
+sign-in through Salutant. A production test on December 22, 2026 confirmed
+code receipt and Pinto sign-in for the account tested.
 
 ## Layout
 
@@ -39,8 +40,8 @@ npm ci
 npm test
 ```
 
-The service uses only Web Crypto, and the tests use Node's built-in test
-runner. The development tools (lint, format and type checks) are the
+The service uses Web Crypto for cryptography. The tests use Node's built-in
+test runner. The development tools (lint, format and type checks) are the
 `devDependencies` in `package.json`.
 
 ## Limits and behavior

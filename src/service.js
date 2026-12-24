@@ -1,7 +1,7 @@
-// Salutant service. Runs the whole sign-in logic against injected
-// storage, mail, clock and epoch, so the Worker passes real ones and
-// the tests pass fakes. Failure is closed (R5): any internal
-// error, unavailable state or unreadable epoch means nobody signs in.
+// Salutant service. The Worker supplies storage, mail and the epoch
+// source. The clock defaults to Date.now. Tests can supply stand-ins.
+// Failure is closed (R5): any internal error, unavailable state or
+// unreadable epoch means nobody signs in.
 // The request flows live in per-flow parts (routing, challenges, resends,
 // verification, cleanup); this class wires them together and keeps the
 // shared surface: construction, readiness, logging, sending and the
