@@ -106,6 +106,14 @@ export function cookieNameFragment(challengeId) {
   return challengeId.replaceAll('-', '_')
 }
 
+// The cookie that binds a challenge to the browser that asked. It dies
+// with the code, 30 minutes after the original request, and every answer
+// to a create sends it the same way (R3).
+/** @param {string} challengeId @param {string} binding */
+export function bindingCookie(challengeId, binding) {
+  return `sb_${cookieNameFragment(challengeId)}=${binding}; Path=/v1/challenges/${encodeURIComponent(challengeId)}/verify; Secure; HttpOnly; SameSite=Strict; Max-Age=1800`
+}
+
 // Addresses compare case-insensitively: mail domains are
 // case-insensitive and providers treat the local part
 // case-insensitively in practice, so a case variation of a listed
@@ -151,7 +159,7 @@ export function withheldChallenge(respondAndRecord) {
   const requestId = randomId(16)
   const challengeId = randomId(16)
   const binding = randomId(24)
-  const setCookie = `sb_${cookieNameFragment(challengeId)}=${binding}; Path=/v1/challenges/${encodeURIComponent(challengeId)}/verify; Secure; HttpOnly; SameSite=Strict; Max-Age=1800`
+  const setCookie = bindingCookie(challengeId, binding)
   return respondAndRecord(
     200,
     { status: 'ok', requestId, challengeId },

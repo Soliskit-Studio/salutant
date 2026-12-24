@@ -9,12 +9,12 @@ import { generateCode, randomId, openText, sealText } from './crypto.js'
 import {
   DAY_COUNTER_TTL_MS,
   MONTH_COUNTER_TTL_MS,
+  bindingCookie,
   bump,
   bumpRequest,
   codeHmacMessage,
   configuredAppOrigin,
   configuredApps,
-  cookieNameFragment,
   dayWindow,
   fieldsOf,
   jsonBody,
@@ -356,7 +356,7 @@ async function createChallengeBody(service, request) {
     // so answer with its real ids and real binding cookie - on the
     // wire this is indistinguishable from an acceptance (R3).
     service.log('challenge', verdict, sourceHash)
-    const refusedCookie = `sb_${cookieNameFragment(challengeId)}=${binding}; Path=/v1/challenges/${encodeURIComponent(challengeId)}/verify; Secure; HttpOnly; SameSite=Strict; Max-Age=1800`
+    const refusedCookie = bindingCookie(challengeId, binding)
     return respondAndRecord(
       200,
       { status: 'ok', requestId, challengeId },
@@ -380,13 +380,9 @@ async function createChallengeBody(service, request) {
   service.log('challenge', 'accepted', sourceHash)
 
   // Bind the challenge to the browser that asked (R2 proposal): a
-  // random value held only in that browser. Host-only, Secure,
-  // HttpOnly, SameSite Strict, path-scoped to this challenge's verify
-  // route. Same-origin first-party, so no third-party cookie is
-  // needed (R16).
-  // The binding cookie dies with the code: a code lives 30 minutes
-  // from the original request, so Max-Age is 1800 seconds.
-  const setCookie = `sb_${cookieNameFragment(challengeId)}=${binding}; Path=/v1/challenges/${encodeURIComponent(challengeId)}/verify; Secure; HttpOnly; SameSite=Strict; Max-Age=1800`
+  // random value held only in that browser. Same-origin first-party,
+  // so no third-party cookie is needed (R16).
+  const setCookie = bindingCookie(challengeId, binding)
   return respondAndRecord(
     200,
     { status: 'ok', requestId, challengeId },
