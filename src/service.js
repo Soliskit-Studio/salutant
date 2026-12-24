@@ -1,7 +1,6 @@
-// Salutant mock service. Runs the whole sign-in logic
-// against injected fakes: storage,
-// mail, clock and epoch are all provided, so phase 1 uses no real
-// credentials and sends nothing. Failure is closed (R5): any internal
+// Salutant service. Runs the whole sign-in logic against injected
+// storage, mail, clock and epoch, so the Worker passes real ones and
+// the tests pass fakes. Failure is closed (R5): any internal
 // error, unavailable state or unreadable epoch means nobody signs in.
 // The request flows live in per-flow parts (routing, challenges, resends,
 // verification, cleanup); this class wires them together and keeps the

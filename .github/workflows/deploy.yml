@@ -129,7 +129,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -euo pipefail
-          # Wrangler comes from the lockfile (devDependencies), so its
+          # Wrangler comes from the lockfile (dependencies), so its
           # whole tree is covered by the lockfile integrity hashes.
           npx --no-install wrangler deploy --secrets-file secrets.json
       # Runs whether the deploy succeeded or failed. A hard runner crash

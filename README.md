@@ -7,13 +7,12 @@ single-use code for the app. The person requests a code and enters it in the
 same browser. The app redeems the code with Salutant, using a secret only it
 holds, before completing sign-in. Salutant does not manage the app's account or session.
 
-This repo holds Phase 1: a local prototype that replaces outside services
-with stand-ins. The local unit tests for the mock need no accounts,
-credentials or access to outside services after setup. The repo also holds the code that
-sends real email through Resend (`src/mail-resend.js`), the Worker entry
-(`src/entry.js`, `wrangler.jsonc`) and a manual deploy workflow
-(`.github/workflows/deploy.yml`). Phase 1 is merged, and the service is live at
-https://salutant.soliskit.com since November 3, 2026, on the Workers Free plan,
+This repo holds the service, the code that sends real email through Resend
+(`src/mail-resend.js`), the Worker entry (`src/entry.js`, `wrangler.jsonc`)
+and a manual deploy workflow (`.github/workflows/deploy.yml`). The unit tests
+run the service against stand-ins for storage and mail, so they need no
+accounts, credentials or access to outside services after setup. The service
+has been live at https://salutant.soliskit.com since November 3, 2026, on the Workers Free plan,
 in an owner-only trial: only the owner's address can sign in and no app is
 registered yet, so end-to-end sign-in is still unverified.
 
@@ -40,9 +39,9 @@ npm ci
 npm test
 ```
 
-The mock uses only Web Crypto and Node's built-in test runner. The
-development tools (lint, format and type checks) are the `devDependencies`
-in `package.json`.
+The service uses only Web Crypto, and the tests use Node's built-in test
+runner. The development tools (lint, format and type checks) are the
+`devDependencies` in `package.json`.
 
 ## Limits and behavior
 
