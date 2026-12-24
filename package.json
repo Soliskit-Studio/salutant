@@ -10,6 +10,7 @@
     "npm": "12.2.3"
   },
   "scripts": {
+    "dev": "wrangler dev --persist-to ../.salutant-wrangler",
     "test": "node --test --experimental-test-coverage --test-coverage-include='src/*.js' --test-coverage-include-all --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 tests/*.test.js",
     "lint": "node tests/measurement/ensure-tools.mjs && eslint .",
     "format": "prettier --write .",
