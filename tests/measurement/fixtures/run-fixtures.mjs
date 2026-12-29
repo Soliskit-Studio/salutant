@@ -737,8 +737,12 @@ async function capturedPageScriptLines() {
       pageScriptLines = lineHits(cov)
     }
   )
-  assert.ok(pageScriptLines, 'the page script coverage was captured')
-  return pageScriptLines
+  // The callback above assigns it, which type narrowing cannot see.
+  const captured = /** @type {ReturnType<typeof lineHits> | null} */ (
+    pageScriptLines
+  )
+  assert.ok(captured, 'the page script coverage was captured')
+  return captured
 }
 
 // The line in src/assets.js carrying the nth (0-based) occurrence of a marker.
